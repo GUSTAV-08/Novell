@@ -2,8 +2,8 @@
    Карта: панель слоёв и рабочее поле на всю оставшуюся высоту экрана.
    ========================================================================== */
 
-body[data-route='map'] .view,
-body[data-route='map-layer'] .view {
+:root[data-route='map'] .view,
+:root[data-route='map-layer'] .view {
   padding-bottom: 0;
 }
 

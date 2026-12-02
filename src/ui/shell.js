@@ -27,7 +27,7 @@ const KIND_LABEL = { character: 'Персонаж', codex: 'Кодекс', chapt
 
 export function setActiveRoute(routeName) {
   const section = SECTION_OF_ROUTE[routeName] ?? null;
-  document.body.dataset.route = routeName;
+  document.documentElement.dataset.route = routeName; // на <html>: так его можно выставить ещё до отрисовки (index.html)
   for (const link of $$('[data-section]')) {
     if (link.dataset.section === section) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

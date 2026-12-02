@@ -226,9 +226,10 @@ function editor(ctx, target) {
 
 /* ---------------- Том ---------------- */
 
+// Значения как на сайте (оглавление и главная): ongoing — «Выходит», complete — «Завершён»
 const STATUSES = [
-  { value: 'ongoing', label: 'Пишется' },
-  { value: 'completed', label: 'Завершён' },
+  { value: 'ongoing', label: 'Выходит' },
+  { value: 'complete', label: 'Завершён' },
 ];
 
 function volumeEditor(ctx, numberParam) {

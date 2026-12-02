@@ -107,7 +107,7 @@
 }
 
 /* На странице главы шапку сайта заменяет панель читалки */
-body[data-route='chapter'] .app-header {
+:root[data-route='chapter'] .app-header {
   display: none;
 }
 
@@ -238,7 +238,7 @@ body[data-route='chapter'] .app-header {
   }
 
   /* В читалке нижняя панель уступает место тексту */
-  body[data-route='chapter'] .tabbar {
+  :root[data-route='chapter'] .tabbar {
     display: none;
   }
 }

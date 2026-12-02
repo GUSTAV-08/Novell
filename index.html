@@ -41,6 +41,8 @@
         mode = slow || weak ? 'lite' : 'standard';
       }
       document.documentElement.dataset.mode = mode;
+      // Глава открывается без шапки сайта (у читалки своя панель) — решаем до отрисовки, чтобы ничего не прыгало
+      if (/^#\/read\/[^/?]+\/[^/?]+/.test(location.hash)) document.documentElement.dataset.route = 'chapter';
       // Шрифты предзагружаем только в «Стандарте»: «Лайт» обходится системными
       if (mode === 'standard') {
         ['forum-cyrillic-400-normal', 'eb-garamond-cyrillic-400-normal'].forEach(function (name) {

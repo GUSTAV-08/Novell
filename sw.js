@@ -56,7 +56,6 @@ const SHELL = [
   'src/styles/lightbox.css',
   'src/styles/shell.css',
   'src/styles/tokens.css',
-  'src/styles/views/admin.css',
   'src/styles/views/characters.css',
   'src/styles/views/codex.css',
   'src/styles/views/gallery.css',

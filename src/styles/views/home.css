@@ -1,0 +1,430 @@
+/* ==========================================================================
+   Главная: обложка фолианта поверх гор, затем спокойные разделы.
+   ========================================================================== */
+
+/* ---------- Обложка ---------- */
+.cover {
+  min-height: calc(100svh - var(--header-h));
+  display: grid;
+  place-items: center;
+  padding: var(--space-7) var(--gutter);
+}
+
+.cover-plate {
+  width: min(100%, 36rem);
+  padding: var(--space-7) clamp(1.25rem, 5vw, 3.5rem) var(--space-6);
+  text-align: center;
+  --corner: 1.5rem;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(194 163 107 / 0.07), transparent 60%),
+    rgb(10 13 19 / 0.74);
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.85);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+:root[data-mode='lite'] .cover-plate {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cover-emblem {
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin: 0 auto var(--space-5);
+  color: var(--accent);
+}
+
+.cover-emblem .emblem {
+  width: 100%;
+  height: 100%;
+}
+
+/* Эмблема проворачивается при наведении (только «Стандарт» и устройства с мышью) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-mode='lite']) .cover-emblem .emblem {
+    transition: transform 2.4s cubic-bezier(0.2, 0.7, 0.15, 1);
+  }
+
+  :root:not([data-mode='lite']) .cover-emblem:hover .emblem {
+    transform: rotate(960deg);
+  }
+}
+
+/* Надпись на окладе: гравированное тусклое золото — единственный «громкий» элемент сайта */
+.cover-title {
+  font-size: var(--fs-display);
+  line-height: 1.02;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  margin-inline: calc(var(--tracking-caps) * -0.5);
+  color: var(--gold);
+  background: linear-gradient(to bottom, #f0dcae 0%, var(--gold-light) 30%, var(--gold) 62%, #8f7140 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.9)) drop-shadow(0 0 18px rgb(194 163 107 / 0.18));
+}
+
+.cover-title:focus {
+  outline: none;
+}
+
+.cover-latin {
+  margin-top: var(--space-3);
+  font-family: var(--font-latin);
+  font-size: 0.9375rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cover-divider {
+  width: 100%;
+  margin-block: var(--space-5);
+}
+
+.cover-annotation {
+  max-width: 28em;
+  margin-inline: auto;
+  font-size: var(--fs-lead);
+  line-height: 1.55;
+  font-style: italic;
+  color: #c9cfd8;
+}
+
+.cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.cover-actions .btn-primary {
+  min-width: min(100%, 17rem);
+}
+
+.cover-facts {
+  margin-top: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.cover-author {
+  margin-top: var(--space-6);
+  font-family: var(--font-latin);
+  font-size: 0.875rem;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--bronze);
+}
+
+/* На телефоне главное действие — на первом экране: кнопки сразу под названием */
+@media (max-width: 40rem) {
+  .cover {
+    min-height: auto;
+    padding: var(--space-5) var(--gutter) var(--space-6);
+  }
+
+  .cover-plate {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-6) var(--space-4) var(--space-5);
+    background: rgb(10 13 19 / 0.62);
+  }
+
+  .cover-emblem {
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-bottom: var(--space-4);
+  }
+
+  .cover-latin {
+    font-size: 0.75rem;
+    letter-spacing: 0.24em;
+  }
+
+  .cover-actions {
+    order: 1;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: var(--space-5);
+  }
+
+  .cover-divider { order: 2; }
+
+  .cover-annotation {
+    order: 3;
+    font-size: 1.125rem;
+  }
+
+  .cover-facts { order: 4; }
+
+  .cover-author {
+    order: 5;
+    margin-top: var(--space-5);
+  }
+}
+
+/* Одно оркестрованное появление: оклад проступает, линии разделителя расходятся */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-mode='lite']) .cover-plate {
+    animation: plate-in 1.1s var(--ease-out) both;
+  }
+
+  :root:not([data-mode='lite']) .cover-divider span {
+    animation: line-grow 1.4s 0.35s var(--ease-out) both;
+  }
+
+  :root:not([data-mode='lite']) .cover-emblem {
+    animation: emblem-glow 2.4s 0.2s var(--ease-out) both;
+  }
+}
+
+@keyframes plate-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes line-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.cover-divider span:first-child { transform-origin: right; }
+.cover-divider span:last-child { transform-origin: left; }
+
+@keyframes emblem-glow {
+  from { opacity: 0; filter: drop-shadow(0 0 0 rgb(224 197 143 / 0)); }
+  50% { opacity: 1; filter: drop-shadow(0 0 14px rgb(224 197 143 / 0.55)); }
+  to { opacity: 1; filter: drop-shadow(0 0 4px rgb(224 197 143 / 0.2)); }
+}
+
+/* ---------- Том и новые главы ---------- */
+.home-volume-body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.volume-cover {
+  display: block;
+  position: relative;
+  aspect-ratio: 3 / 2;
+  text-decoration: none;
+}
+
+.volume-cover .media,
+.world-map .media {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+}
+
+.volume-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.volume-cover:hover img {
+  transform: scale(1.03);
+}
+
+.volume-cover .media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(8 10 15 / 0.88), transparent 55%);
+}
+
+.volume-cover-title {
+  position: absolute;
+  left: var(--space-5);
+  bottom: var(--space-4);
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  color: var(--gold-light);
+  letter-spacing: 0.06em;
+}
+
+@media (min-width: 60rem) {
+  .home-volume-body {
+    grid-template-columns: 18rem 1fr;
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .volume-cover {
+    aspect-ratio: 3 / 4;
+  }
+}
+
+/* ---------- Герои ---------- */
+.hero-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.hero-card {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero-portrait {
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-1);
+  margin-bottom: var(--space-2);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.hero-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.hero-card:hover .hero-portrait {
+  border-color: var(--accent);
+}
+
+.hero-card:hover .hero-portrait img {
+  transform: scale(1.03);
+}
+
+.hero-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.1;
+}
+
+.hero-card:hover .hero-name {
+  color: var(--accent-strong);
+}
+
+.hero-role {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+
+@media (max-width: 40rem) {
+  .hero-strip {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 42%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: var(--space-3);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    scroll-padding-inline: var(--gutter);
+  }
+
+  .hero-strip li {
+    scroll-snap-align: start;
+  }
+}
+
+/* ---------- Эпиграф ---------- */
+.epigraph {
+  margin-inline: auto;
+  max-width: 44rem;
+  text-align: center;
+}
+
+.epigraph blockquote {
+  margin: 0;
+  font-size: clamp(1.3rem, 1.1rem + 0.9vw, 1.75rem);
+  line-height: 1.45;
+  font-style: italic;
+  color: #cfd5de;
+}
+
+.epigraph blockquote p::before,
+.epigraph blockquote p::after {
+  color: var(--accent);
+  font-style: normal;
+}
+
+.epigraph blockquote p::before { content: '«'; }
+.epigraph blockquote p::after { content: '»'; }
+
+.epigraph figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-4);
+  font-size: var(--fs-ui);
+}
+
+.epigraph-author {
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+/* ---------- Мир ---------- */
+.home-world-body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.world-map {
+  display: block;
+}
+
+.world-map img {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  /* Яркие цвета генератора приглушены под ночную палитру; при наведении — как есть */
+  filter: saturate(0.55) brightness(0.82) sepia(0.18);
+  transition: transform var(--dur-slow) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+.world-map:hover img,
+.world-map:focus-visible img {
+  transform: scale(1.02);
+  filter: none;
+}
+
+.world-text {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  max-width: var(--measure);
+}
+
+.world-categories {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--fs-ui);
+}
+
+@media (min-width: 60rem) {
+  .home-world-body {
+    grid-template-columns: 3fr 2fr;
+    align-items: start;
+  }
+}

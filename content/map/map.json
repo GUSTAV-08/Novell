@@ -1,0 +1,43 @@
+{
+  "$comment": "Слои карты. image — растровый слой из art/map/, svg — путь к векторному слою (на будущее). Подробности в README.",
+  "title": "Карта мира Фрейдра",
+  "defaultLayer": "political",
+  "layers": [
+    {
+      "id": "political",
+      "name": "Политическая карта",
+      "image": "map/political"
+    },
+    {
+      "id": "general",
+      "name": "Общая карта",
+      "image": "map/general"
+    },
+    {
+      "id": "physical",
+      "name": "Физическая карта",
+      "image": "map/physical"
+    },
+    {
+      "id": "provinces",
+      "name": "Карта провинций",
+      "image": "map/provinces"
+    },
+    {
+      "id": "simple",
+      "name": "Простая карта",
+      "image": "map/simple"
+    },
+    {
+      "id": "climate",
+      "name": "Климатические зоны",
+      "image": "map/climate"
+    },
+    {
+      "id": "military",
+      "name": "Военные сферы влияния",
+      "image": "map/military"
+    }
+  ],
+  "markers": []
+}

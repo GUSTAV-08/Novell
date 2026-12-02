@@ -1,0 +1,759 @@
+/* ==========================================================================
+   Читалка: оглавление, страница главы, панель «Оформление», темы чтения.
+   Темы переопределяют общие токены — кнопки и ссылки перекрашиваются сами.
+   ========================================================================== */
+
+/* ---------- Темы чтения (включаются только на странице главы) ---------- */
+:root[data-reader-theme='obsidian'] {
+  --text: #d5dae1;
+}
+
+:root[data-reader-theme='sepia'] {
+  --bg: #211b15;
+  --surface: #2a231b;
+  --surface-raised: #33291f;
+  --line: #3d3227;
+  --line-strong: #54463a;
+  --text: #ddcdb2;
+  --text-muted: #a08f76;
+  --accent: #c9a466;
+  --accent-strong: #e2c38a;
+  --accent-line: rgb(201 164 102 / 0.45);
+  --veil: rgb(33 27 21 / 0.92);
+}
+
+:root[data-reader-theme='parchment'] {
+  color-scheme: light;
+  --bg: #efe6d0;
+  --surface: #e7dcc2;
+  --surface-raised: #ddd0b2;
+  --line: #d2c4a5;
+  --line-strong: #b8a682;
+  --text: #2a2118;
+  --text-muted: #6d5d48;
+  --accent: #8a5d1f;
+  --accent-strong: #6b4512;
+  --accent-line: rgb(138 93 31 / 0.45);
+  --veil: rgb(239 230 208 / 0.94);
+  --focus-ring: 0 0 0 2px #efe6d0, 0 0 0 4px #8a5d1f;
+}
+
+:root[data-reader-theme] body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-reader-theme='parchment'] ::selection {
+  background: rgb(138 93 31 / 0.25);
+  color: #1b140c;
+}
+
+/* ---------- Верхняя панель читалки ---------- */
+.reader-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--header-h);
+  padding: 0 var(--gutter);
+  background: var(--veil);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+:root[data-mode='lite'] .reader-bar {
+  background: var(--bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.reader-home {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.reader-home .emblem {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
+.reader-toc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+  text-decoration: none;
+  border-radius: var(--radius-2);
+}
+
+.reader-toc-link:hover {
+  color: var(--text);
+}
+
+.reader-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: var(--fs-ui);
+  color: var(--text-muted);
+}
+
+.reader-bar-title b {
+  font-weight: 400;
+  color: var(--accent);
+  font-family: var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.reader-aa {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.reader-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+
+/* Шапка сайта на странице главы заменяется панелью читалки */
+.reader.chrome-hidden .reader-bar {
+  transform: translateY(calc(-100% - 2px));
+}
+
+@media (max-width: 40rem) {
+  .reader-toc-link span {
+    display: none;
+  }
+
+  .reader-toc-link {
+    width: 2.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+/* ---------- Текст главы ---------- */
+.chapter {
+  --reader-size: 19px;
+  --reader-leading: 1.68;
+  --reader-measure: 35em;
+  --reader-font: var(--font-text);
+  width: min(100% - 2 * var(--gutter), var(--reader-measure));
+  margin: 0 auto;
+  font-family: var(--reader-font);
+  font-size: var(--reader-size);
+  line-height: var(--reader-leading);
+}
+
+.chapter-head {
+  padding: var(--space-7) 0 var(--space-2);
+  text-align: center;
+}
+
+.chapter-label {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.chapter-title {
+  margin-top: var(--space-2);
+  font-size: clamp(1.9rem, 1.4rem + 2.2vw, 2.85rem);
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.chapter-meta {
+  margin-top: var(--space-3);
+  font-size: var(--fs-ui);
+  color: var(--text-muted);
+}
+
+.chapter-text {
+  padding-bottom: var(--space-5);
+  font-kerning: normal;
+  font-variant-numeric: oldstyle-nums;
+}
+
+.chapter-text > p {
+  margin: 0 0 0.8em;
+}
+
+.chapter[data-align='justify'] .chapter-text > p {
+  text-align: justify;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
+/* Буквица — первая буква главы, гравированная золотом */
+.chapter-text > p.has-dropcap::first-letter {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  font-family: var(--font-display);
+  font-size: 3.55em;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
+/* Подзаголовок сцены: строка целиком жирным в рукописи */
+.chapter-text > .md-scene-title {
+  margin: 2em 0 1em;
+  text-align: center;
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.chapter-text > .md-scene-title strong {
+  font-weight: 400;
+}
+
+/* Разрыв сцены — руна одал */
+.chapter-text > .md-break {
+  height: 1.2em;
+  width: 100%;
+  margin: 1.8em 0;
+  border: 0;
+  background: var(--accent);
+  opacity: 0.75;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cpath d='M0 12h44M76 12h44' stroke='black' stroke-width='1'/%3E%3Cpath d='M60 3l5 6.2L55.2 21M60 3 55 9.2 64.8 21' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / auto 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cpath d='M0 12h44M76 12h44' stroke='black' stroke-width='1'/%3E%3Cpath d='M60 3l5 6.2L55.2 21M60 3 55 9.2 64.8 21' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / auto 100% no-repeat;
+}
+
+/* Надписи и цитаты */
+.chapter-text > .md-quote {
+  margin: 1.4em 0;
+  padding: 0.2em 0 0.2em 1.1em;
+  border-left: 2px solid var(--accent-line);
+  font-style: italic;
+}
+
+.chapter-text > .md-quote p + p {
+  margin-top: 0.5em;
+}
+
+.chapter-text h2,
+.chapter-text h3 {
+  margin: 1.6em 0 0.8em;
+  text-align: center;
+  font-size: 1.3em;
+}
+
+/* Иллюстрации внутри главы */
+.chapter-figure {
+  margin: 2em calc(-1 * min(4vw, 2.5rem));
+}
+
+.figure-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: none;
+  cursor: zoom-in;
+}
+
+.figure-open img {
+  width: 100%;
+}
+
+.chapter-figure figcaption {
+  margin-top: 0.6em;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.85em;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+/* ---------- Конец главы ---------- */
+.chapter-end {
+  padding: var(--space-3) 0 var(--space-8);
+  font-size: var(--fs-body);
+  line-height: var(--lh-text);
+  font-family: var(--font-text);
+}
+
+.chapter-end-note {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.chapter-nav {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.chapter-nav-link {
+  display: grid;
+  gap: 0.15rem;
+  padding: var(--space-4) var(--space-5);
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-1);
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.chapter-nav-link:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.chapter-nav-link.is-next {
+  border-color: var(--accent);
+  background: linear-gradient(to right, rgb(194 163 107 / 0.1), transparent);
+  text-align: right;
+}
+
+.chapter-nav-dir {
+  color: var(--accent);
+  font-size: var(--fs-small);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+}
+
+.chapter-nav-title {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+
+.chapter-nav-toc {
+  justify-self: center;
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .chapter-nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .chapter-nav-link.is-next:only-of-type,
+  .chapter-nav .chapter-nav-last {
+    grid-column: 2;
+  }
+
+  .chapter-nav-toc {
+    grid-column: 1 / -1;
+  }
+}
+
+.chapter-nav-last {
+  padding: var(--space-4) var(--space-5);
+  border: 1px dashed var(--line-strong);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ---------- Нижняя панель на телефоне ---------- */
+.reader-dock {
+  display: none;
+}
+
+@media (max-width: 60rem) {
+  .reader-dock {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: calc(3.25rem + var(--safe-bottom));
+    padding: 0 var(--space-2) var(--safe-bottom);
+    background: var(--veil);
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+
+  :root[data-mode='lite'] .reader-dock {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .reader.chrome-hidden .reader-dock {
+    transform: translateY(calc(100% + 2px));
+  }
+
+  .reader-dock a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 2.75rem;
+    padding: 0 var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--fs-ui);
+    text-decoration: none;
+  }
+
+  .reader-dock a:last-child {
+    justify-self: end;
+  }
+
+  .reader-dock [aria-disabled='true'] {
+    visibility: hidden;
+  }
+
+  .reader-dock-position {
+    font-size: var(--fs-small);
+    color: var(--text-muted);
+  }
+}
+
+/* ---------- Панель «Оформление» ---------- */
+.reader-settings {
+  position: fixed;
+  inset: calc(var(--header-h) + var(--space-2)) var(--gutter) auto auto;
+  width: min(100% - 2 * var(--gutter), 23rem);
+  max-height: calc(100dvh - var(--header-h) - var(--space-5));
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-5);
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-deep);
+  z-index: 40;
+  font-size: var(--fs-ui);
+}
+
+@media (max-width: 40rem) {
+  .reader-settings {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-height: 82dvh;
+    border-radius: 10px 10px 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: calc(var(--space-5) + var(--safe-bottom));
+  }
+}
+
+.rs-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) 0 var(--space-2);
+  background: var(--surface);
+  z-index: 1;
+}
+
+.rs-head h2 {
+  font-size: 1.375rem;
+}
+
+.rs-group {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.rs-group legend,
+.rs-label {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+}
+
+.seg {
+  position: relative;
+  display: grid; /* вариант тянется на высоту ряда, даже если соседний в две строки */
+  cursor: pointer;
+}
+
+.seg + .seg {
+  border-left: 1px solid var(--line-strong);
+}
+
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seg span {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: var(--space-2);
+  text-align: center;
+  line-height: 1.2;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.seg input:checked + span {
+  color: var(--accent-strong);
+  background: rgb(194 163 107 / 0.14);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.seg input:focus-visible + span {
+  box-shadow: inset 0 0 0 2px var(--accent-strong);
+}
+
+/* Образцы тем показывают свои цвета */
+.seg-theme span {
+  font-family: var(--font-display);
+}
+
+.seg-theme[data-swatch='obsidian'] span { background: #0c1017; color: #d5dae1; }
+.seg-theme[data-swatch='sepia'] span { background: #211b15; color: #ddcdb2; }
+.seg-theme[data-swatch='parchment'] span { background: #efe6d0; color: #2a2118; }
+
+.seg-theme input:checked + span {
+  box-shadow: inset 0 0 0 2px #c2a36b;
+}
+
+.seg-font[data-font='garamond'] span { font-family: 'EB Garamond', Georgia, serif; }
+.seg-font[data-font='literata'] span { font-family: 'Literata', Georgia, serif; }
+.seg-font[data-font='sans'] span { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
+.stepper {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3rem;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+}
+
+.stepper button {
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.stepper button:hover {
+  color: var(--accent-strong);
+}
+
+.stepper button:disabled {
+  color: var(--line-strong);
+  cursor: default;
+}
+
+.stepper output {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  cursor: pointer;
+}
+
+.rs-toggle input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--gold);
+}
+
+.rs-reset {
+  margin-top: var(--space-5);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 0.18em;
+}
+
+/* Ширина строки и свайпы имеют смысл не везде */
+@media (max-width: 40rem) {
+  .rs-width {
+    display: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rs-swipe {
+    display: none;
+  }
+}
+
+/* ---------- Оглавление ---------- */
+.toc-page .page-head {
+  padding-bottom: var(--space-4);
+}
+
+.toc-continue {
+  display: grid;
+  gap: var(--space-4);
+  align-items: center;
+  margin-bottom: var(--space-6);
+  padding: var(--space-5);
+  --corner: 1rem;
+}
+
+.toc-continue-text p:first-child {
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.toc-continue-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  line-height: 1.2;
+}
+
+@media (min-width: 40rem) {
+  .toc-continue {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.toc-filter {
+  margin-bottom: var(--space-5);
+}
+
+.toc-filter input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+}
+
+.toc-filter input:focus-visible {
+  border-color: var(--accent);
+}
+
+.toc-volume + .toc-volume {
+  margin-top: var(--space-8);
+}
+
+.toc-volume-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-5);
+  align-items: end;
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.toc-cover {
+  display: block;
+  width: 6.5rem;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 1px solid var(--accent-line);
+}
+
+.toc-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.toc-volume-head h2 {
+  font-size: var(--fs-h2);
+  letter-spacing: 0.04em;
+}
+
+.toc-volume-head p {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.toc-volume-bar {
+  height: 3px;
+  margin-top: var(--space-3);
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.toc-volume-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.toc-row .row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.toc-row.is-done .row-title {
+  color: var(--text-muted);
+}
+
+.toc-row.is-done .row-meta {
+  color: var(--accent);
+}
+
+.toc-row .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.toc-row.is-current {
+  background: rgb(194 163 107 / 0.07);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.toc-here {
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+.row-num .rune {
+  width: 1rem;
+  height: 1rem;
+  display: inline-block;
+  vertical-align: -0.1em;
+}
+
+.toc-empty {
+  padding: var(--space-6) 0;
+  color: var(--text-muted);
+  text-align: center;
+}

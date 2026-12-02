@@ -1,0 +1,31 @@
+.page-narrow {
+  width: min(100% - 2 * var(--gutter), 44rem);
+}
+
+.settings-group {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings-group h2 {
+  font-size: var(--fs-h3);
+}
+
+.settings-group > p {
+  max-width: var(--measure);
+}
+
+.settings-note {
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.settings-status:empty {
+  display: none;
+}
+
+.settings-status {
+  color: var(--accent-strong);
+}

@@ -142,8 +142,32 @@ function initSearch() {
   });
 }
 
+/** Спойлеры ||…|| в текстах раскрываются по нажатию или клавишей Enter/пробел. */
+function initSpoilers() {
+  const reveal = (el) => {
+    el.classList.add('is-revealed');
+    el.removeAttribute('role');
+    el.removeAttribute('tabindex');
+    el.removeAttribute('aria-label');
+  };
+  document.addEventListener('click', (event) => {
+    const spoiler = event.target.closest?.('.spoiler:not(.is-revealed)');
+    if (spoiler) {
+      event.preventDefault();
+      reveal(spoiler);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('.spoiler:not(.is-revealed)')) {
+      event.preventDefault();
+      reveal(event.target);
+    }
+  });
+}
+
 export function initShell() {
   initSearch();
+  initSpoilers();
   // «Перейти к содержанию» не меняет адрес (иначе hash-маршрутизатор принял бы его за страницу)
   $('.skip-link')?.addEventListener('click', (event) => {
     event.preventDefault();

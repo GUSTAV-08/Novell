@@ -1,5 +1,5 @@
 /**
- * Временная страница для разделов, которые переезжают в новый дизайн на этапах 2–4.
+ * Временная страница для разделов, которые переезжают в новый дизайн на этапе 4 (карта, галерея).
  * Показывает, что уже есть в данных, и ведёт обратно.
  */
 import { getJSON } from '../core/data.js';
@@ -7,21 +7,17 @@ import { html, raw, setTitle } from '../core/dom.js';
 import { emblem } from '../ui/icons.js';
 
 const SECTIONS = {
-  characters: { title: 'Персонажи', stage: 'этапе 3', fact: (b) => `Анкет героев: ${b.counts.characters}.` },
-  codex: { title: 'Кодекс', stage: 'этапе 3', fact: (b) => `Статей о мире: ${b.counts.articles}.` },
   map: { title: 'Карта мира', stage: 'этапе 4', fact: (b) => `Слоёв карты: ${b.counts.mapLayers}.` },
   gallery: { title: 'Галерея', stage: 'этапе 4', fact: (b) => `Иллюстраций: ${b.counts.gallery}.` },
 };
 
 const ROUTE_SECTION = {
-  characters: 'characters', character: 'characters',
-  codex: 'codex', 'codex-category': 'codex', article: 'codex',
   map: 'map', 'map-layer': 'map',
   gallery: 'gallery', 'gallery-item': 'gallery',
 };
 
 export async function mount(root, { name }) {
-  const section = SECTIONS[ROUTE_SECTION[name]] ?? SECTIONS.characters;
+  const section = SECTIONS[ROUTE_SECTION[name]] ?? SECTIONS.map;
   const build = await getJSON('build');
   setTitle(section.title);
   root.innerHTML = String(html`

@@ -107,3 +107,25 @@ export function resolveSources(refs, book) {
   }
   return { sources, errors };
 }
+
+/* ---------- Обратные ссылки Кодекса ---------- */
+
+/** «cat/id» → статьи, которые ссылаются на неё через [[…]] (без самоссылок и повторов). */
+export function computeBacklinks(articles, bodies, resolve) {
+  const byHref = new Map(articles.map((a) => [`#/codex/${a.category}/${a.id}`, a]));
+  const backlinks = new Map(articles.map((a) => [`${a.category}/${a.id}`, []]));
+  for (const source of articles) {
+    const body = bodies.get(`${source.category}/${source.id}`) ?? '';
+    const seen = new Set();
+    for (const match of body.matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
+      const target = byHref.get(resolve(match[1].trim()));
+      if (!target || target === source) continue;
+      const key = `${target.category}/${target.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      backlinks.get(key).push({ category: source.category, id: source.id, title: source.title });
+    }
+  }
+  for (const list of backlinks.values()) list.sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+  return backlinks;
+}

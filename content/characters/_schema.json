@@ -4,10 +4,16 @@
   "title": "Персонаж «Хроник Фрейдра» (схема v3.1, совместима с v3.0)",
   "description": "Один файл = один персонаж. Обязательны только id и name — пустые поля на сайте просто не показываются.",
   "type": "object",
-  "required": ["id", "name"],
+  "required": [
+    "id",
+    "name"
+  ],
   "additionalProperties": false,
   "definitions": {
-    "text": { "type": "string", "description": "Текст. Поддерживает **жирный**, *курсив*, ||спойлер|| и [[ссылки на статьи кодекса]]." },
+    "text": {
+      "type": "string",
+      "description": "Текст. Поддерживает **жирный**, *курсив*, ||спойлер|| и [[ссылки на статьи кодекса]]."
+    },
     "imageId": {
       "type": "string",
       "pattern": "^[a-z0-9/-]+$",
@@ -15,90 +21,241 @@
     },
     "field": {
       "type": "object",
-      "required": ["label", "value"],
+      "required": [
+        "label",
+        "value"
+      ],
       "additionalProperties": false,
-      "properties": { "label": { "type": "string" }, "value": { "type": "string" } }
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
     },
     "skill": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "additionalProperties": false,
-      "properties": { "name": { "type": "string" }, "text": { "$ref": "#/definitions/text" } }
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/definitions/text"
+        }
+      }
     },
     "section": {
       "type": "object",
-      "required": ["title"],
+      "required": [
+        "title"
+      ],
       "additionalProperties": false,
       "description": "Раздел анкеты: поля, список, текст или навыки.",
       "properties": {
-        "title": { "type": "string" },
-        "fields": { "type": "array", "items": { "$ref": "#/definitions/field" } },
-        "list": { "type": "array", "items": { "$ref": "#/definitions/text" } },
-        "text": { "$ref": "#/definitions/text" },
-        "skills": { "type": "array", "items": { "$ref": "#/definitions/skill" } }
+        "title": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/field"
+          }
+        },
+        "list": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "text": {
+          "$ref": "#/definitions/text"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/skill"
+          }
+        }
       }
     },
-    "power": { "type": "integer", "minimum": 0, "maximum": 10 }
+    "power": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    }
   },
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z0-9-]+$",
       "description": "Латиницей, совпадает с именем файла: draynord.json → draynord. Используется в адресе и связях."
     },
-    "name": { "type": "string", "description": "Имя, как его зовут в книге." },
-    "fullName": { "type": "string", "description": "Полное имя, если отличается." },
-    "aliases": { "type": "array", "items": { "type": "string" }, "description": "Прозвища и титулы — находятся поиском." },
-    "role": { "type": "string", "description": "Короткая роль под именем: «Главный герой»." },
+    "name": {
+      "type": "string",
+      "description": "Имя, как его зовут в книге."
+    },
+    "fullName": {
+      "type": "string",
+      "description": "Полное имя, если отличается."
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Прозвища и титулы — находятся поиском."
+    },
+    "role": {
+      "type": "string",
+      "description": "Короткая роль под именем: «Главный герой»."
+    },
     "tier": {
       "type": "string",
-      "enum": ["main", "major", "secondary", "minor"],
+      "enum": [
+        "main",
+        "major",
+        "secondary",
+        "minor"
+      ],
       "description": "Значимость: main — главные герои, major — ключевые, secondary — второстепенные, minor — эпизодические."
     },
-    "teaser": { "$ref": "#/definitions/text", "description": "1–2 предложения для карточки в каталоге." },
-    "quote": { "type": "string", "description": "Цитата персонажа (без кавычек)." },
-    "portrait": { "$ref": "#/definitions/imageId", "description": "Портрет для карточки и шапки профиля." },
-    "images": { "type": "array", "items": { "$ref": "#/definitions/imageId" }, "description": "Дополнительные арты персонажа." },
+    "teaser": {
+      "$ref": "#/definitions/text",
+      "description": "1–2 предложения для карточки в каталоге."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Цитата персонажа (без кавычек)."
+    },
+    "portrait": {
+      "$ref": "#/definitions/imageId",
+      "description": "Портрет для карточки и шапки профиля."
+    },
+    "hero": {
+      "$ref": "#/definitions/imageId",
+      "description": "Крупный арт для шапки анкеты. Если не задан — используется портрет."
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/imageId"
+      },
+      "description": "Дополнительные арты персонажа."
+    },
     "stats": {
       "type": "object",
       "additionalProperties": false,
       "description": "Общая информация. Любое поле можно опустить.",
       "properties": {
-        "gender": { "type": "string", "description": "Пол" },
-        "race": { "type": "string", "description": "Раса" },
-        "age": { "type": "string", "description": "Возраст" },
-        "height": { "type": "string", "description": "Рост" },
-        "origin": { "type": "string", "description": "Происхождение / родина" },
-        "house": { "type": "string", "description": "Род / дом" },
-        "clan": { "type": "string", "description": "Клан" },
-        "state": { "type": "string", "description": "Государство" },
-        "faction": { "type": "string", "description": "Фракция" },
-        "rank": { "type": "string", "description": "Ранг, титул, положение" },
-        "occupation": { "type": "string", "description": "Род занятий" },
-        "element": { "type": "string", "description": "Стихия" },
-        "status": { "type": "string", "description": "Статус: жив, погиб, пропал…" }
+        "gender": {
+          "type": "string",
+          "description": "Пол"
+        },
+        "race": {
+          "type": "string",
+          "description": "Раса"
+        },
+        "age": {
+          "type": "string",
+          "description": "Возраст"
+        },
+        "height": {
+          "type": "string",
+          "description": "Рост"
+        },
+        "origin": {
+          "type": "string",
+          "description": "Происхождение / родина"
+        },
+        "house": {
+          "type": "string",
+          "description": "Род / дом"
+        },
+        "clan": {
+          "type": "string",
+          "description": "Клан"
+        },
+        "state": {
+          "type": "string",
+          "description": "Государство"
+        },
+        "faction": {
+          "type": "string",
+          "description": "Фракция"
+        },
+        "rank": {
+          "type": "string",
+          "description": "Ранг, титул, положение"
+        },
+        "occupation": {
+          "type": "string",
+          "description": "Род занятий"
+        },
+        "element": {
+          "type": "string",
+          "description": "Стихия"
+        },
+        "status": {
+          "type": "string",
+          "description": "Статус: жив, погиб, пропал…"
+        }
       }
     },
     "appearance": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "hair": { "type": "string", "description": "Волосы" },
-        "eyes": { "type": "string", "description": "Глаза" },
-        "skin": { "type": "string", "description": "Кожа" },
-        "body": { "type": "string", "description": "Телосложение" },
-        "clothes": { "type": "string", "description": "Одежда" },
-        "features": { "type": "string", "description": "Особые приметы" }
+        "hair": {
+          "type": "string",
+          "description": "Волосы"
+        },
+        "eyes": {
+          "type": "string",
+          "description": "Глаза"
+        },
+        "skin": {
+          "type": "string",
+          "description": "Кожа"
+        },
+        "body": {
+          "type": "string",
+          "description": "Телосложение"
+        },
+        "clothes": {
+          "type": "string",
+          "description": "Одежда"
+        },
+        "features": {
+          "type": "string",
+          "description": "Особые приметы"
+        }
       }
     },
     "combat": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "style": { "type": "string", "description": "Стиль боя" },
-        "magic": { "type": "string", "description": "Магия" },
-        "abilities": { "type": "string", "description": "Навыки и способности" }
+        "style": {
+          "type": "string",
+          "description": "Стиль боя"
+        },
+        "magic": {
+          "type": "string",
+          "description": "Магия"
+        },
+        "abilities": {
+          "type": "string",
+          "description": "Навыки и способности"
+        }
       }
     },
     "weapons": {
@@ -106,31 +263,75 @@
       "description": "Эволюция оружия — по порядку, от первого к нынешнему.",
       "items": {
         "type": "object",
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string" },
-          "note": { "$ref": "#/definitions/text" },
-          "since": { "type": "string", "description": "С какого момента, например «Том I, глава 9»." }
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "$ref": "#/definitions/text"
+          },
+          "since": {
+            "type": "string",
+            "description": "С какого момента, например «Том I, глава 9»."
+          }
         }
       }
     },
-    "skills": { "type": "array", "items": { "$ref": "#/definitions/skill" }, "description": "Способности с описанием." },
-    "summary": { "$ref": "#/definitions/text", "description": "Описание — общий портрет персонажа." },
-    "personality": { "$ref": "#/definitions/text", "description": "Характер одним абзацем." },
-    "traits": { "type": "array", "items": { "$ref": "#/definitions/text" }, "description": "Черты характера списком." },
-    "biography": { "$ref": "#/definitions/text", "description": "История персонажа." },
-    "secrets": { "type": "array", "items": { "$ref": "#/definitions/text" }, "description": "Тайны — на сайте скрыты под спойлером." },
+    "skills": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/skill"
+      },
+      "description": "Способности с описанием."
+    },
+    "summary": {
+      "$ref": "#/definitions/text",
+      "description": "Описание — общий портрет персонажа."
+    },
+    "personality": {
+      "$ref": "#/definitions/text",
+      "description": "Характер одним абзацем."
+    },
+    "traits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Черты характера списком."
+    },
+    "biography": {
+      "$ref": "#/definitions/text",
+      "description": "История персонажа."
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Тайны — на сайте скрыты под спойлером."
+    },
     "relations": {
       "type": "array",
       "description": "Связи. Обратная связь появится у второго персонажа автоматически.",
       "items": {
         "type": "object",
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": { "type": "string", "description": "id другого персонажа" },
-          "relation": { "type": "string", "description": "Кем приходится: «Лучший друг, названый брат»" }
+          "id": {
+            "type": "string",
+            "description": "id другого персонажа"
+          },
+          "relation": {
+            "type": "string",
+            "description": "Кем приходится: «Лучший друг, названый брат»"
+          }
         }
       }
     },
@@ -139,16 +340,46 @@
       "additionalProperties": false,
       "description": "Шкалы силы от 0 до 10.",
       "properties": {
-        "strength": { "$ref": "#/definitions/power", "description": "Сила" },
-        "speed": { "$ref": "#/definitions/power", "description": "Скорость" },
-        "intelligence": { "$ref": "#/definitions/power", "description": "Интеллект" },
-        "magic": { "$ref": "#/definitions/power", "description": "Магия" },
-        "leadership": { "$ref": "#/definitions/power", "description": "Лидерство" },
-        "charisma": { "$ref": "#/definitions/power", "description": "Харизма" }
+        "strength": {
+          "$ref": "#/definitions/power",
+          "description": "Сила"
+        },
+        "speed": {
+          "$ref": "#/definitions/power",
+          "description": "Скорость"
+        },
+        "intelligence": {
+          "$ref": "#/definitions/power",
+          "description": "Интеллект"
+        },
+        "magic": {
+          "$ref": "#/definitions/power",
+          "description": "Магия"
+        },
+        "leadership": {
+          "$ref": "#/definitions/power",
+          "description": "Лидерство"
+        },
+        "charisma": {
+          "$ref": "#/definitions/power",
+          "description": "Харизма"
+        }
       }
     },
-    "timeline": { "type": "array", "items": { "$ref": "#/definitions/text" }, "description": "Ключевые вехи пути." },
-    "trivia": { "type": "array", "items": { "$ref": "#/definitions/text" }, "description": "Интересные факты." },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Ключевые вехи пути."
+    },
+    "trivia": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Интересные факты."
+    },
     "firstAppearance": {
       "type": "string",
       "pattern": "^\\d+/\\d+[a-z]?$",
@@ -159,16 +390,35 @@
       "description": "Анкеты с артов: картинка + расшифровка текста (чтобы его можно было прочитать с телефона и найти поиском).",
       "items": {
         "type": "object",
-        "required": ["image"],
+        "required": [
+          "image"
+        ],
         "additionalProperties": false,
         "properties": {
-          "image": { "$ref": "#/definitions/imageId" },
-          "title": { "type": "string" },
-          "subtitle": { "type": "string" },
-          "tagline": { "type": "string" },
-          "quote": { "type": "string" },
-          "note": { "type": "string" },
-          "sections": { "type": "array", "items": { "$ref": "#/definitions/section" } }
+          "image": {
+            "$ref": "#/definitions/imageId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/section"
+            }
+          }
         }
       }
     }

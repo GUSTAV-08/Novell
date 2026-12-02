@@ -19,13 +19,13 @@ import { parseChapterHeading } from '../src/lib/book.js';
 import { normalizeText } from '../src/lib/search.js';
 import { createLinkResolver } from '../src/lib/links.js';
 import {
-  parseDanger, chapterIdFromFile, countWords, excerpt, linkCharacters, resolveSources,
+  parseDanger, chapterIdFromFile, countWords, excerpt, linkCharacters, resolveSources, computeBacklinks,
 } from './lib/content.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORDS_PER_MINUTE = 170;
 const CHARACTER_KEYS = new Set([
-  '$schema', 'id', 'name', 'fullName', 'aliases', 'role', 'tier', 'teaser', 'quote', 'portrait', 'images',
+  '$schema', 'id', 'name', 'fullName', 'aliases', 'role', 'tier', 'teaser', 'quote', 'portrait', 'hero', 'images',
   'stats', 'appearance', 'combat', 'weapons', 'skills', 'summary', 'personality', 'traits', 'biography',
   'secrets', 'relations', 'power', 'timeline', 'trivia', 'firstAppearance', 'sheets',
 ]);
@@ -154,6 +154,7 @@ function buildCharacters(ctx, imageIds) {
       if (!Number.isInteger(value) || value < 0 || value > 10) ctx.errors.push(`${where}: шкала силы «${key}» должна быть целым числом 0–10`);
     }
     checkImage(ctx, imageIds, data.portrait, where);
+    checkImage(ctx, imageIds, data.hero, where);
     (data.images ?? []).forEach((id) => checkImage(ctx, imageIds, id, where));
     (data.sheets ?? []).forEach((sheet) => checkImage(ctx, imageIds, sheet.image, where));
     list.push({ ...data, _file: rel, _hash: hash(JSON.stringify(data)) });
@@ -230,8 +231,16 @@ function buildCodex(ctx, book, { drafts }) {
     }
   }
 
+  // Порядок как на сайте: раздел → подгруппа (регион) → order → название.
   const categoryIndex = new Map(categories.map((c, i) => [c.id, i]));
+  const groupIndex = (article) => {
+    const category = categories.find((c) => c.id === article.category);
+    if (!category?.groupBy) return 0;
+    const index = (category.groups ?? []).indexOf(article[category.groupBy]);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
   articles.sort((a, b) => categoryIndex.get(a.category) - categoryIndex.get(b.category)
+    || groupIndex(a) - groupIndex(b)
     || a.order - b.order || a.title.localeCompare(b.title, 'ru'));
 
   for (const category of categories) {
@@ -404,6 +413,13 @@ export async function buildAll({ root = ROOT, write = true, drafts = false } = {
   const map = buildMap(ctx, imageIds);
   for (const volume of book.volumes) checkImage(ctx, imageIds, volume.cover, `content/book/${volume.id}/volume.json`);
   validateLinksAndFigures(ctx, { book, codex, bodies, characters, gallery });
+
+  // «Упоминается в»: какие статьи ссылаются на эту через [[…]]
+  const backlinks = computeBacklinks(codex.articles, bodies, createLinkResolver({ characters, articles: codex.articles }));
+  for (const article of codex.articles) {
+    const list = backlinks.get(`${article.category}/${article.id}`);
+    if (list?.length) article.backlinks = list;
+  }
 
   const outputs = {
     'site.json': siteRaw ? stripComment(siteRaw) : {},

@@ -41,7 +41,7 @@
     },
     {
       "id": "freydr-map",
-      "title": "Политическая карта Фрейдра",
+      "title": "Общая карта Фрейдра",
       "label": "Карта",
       "kind": "map",
       "image": "map/general"

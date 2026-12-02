@@ -294,3 +294,99 @@
   background-size: cover;
   background-position: center;
 }
+
+/* ---------- Спойлеры: ||текст|| — скрыт, пока не нажать ---------- */
+.spoiler {
+  padding: 0 0.15em;
+  border-radius: var(--radius-1);
+  background: var(--line-strong);
+  color: transparent;
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.spoiler:hover {
+  background: var(--iron-light);
+}
+
+.spoiler.is-revealed {
+  background: rgb(194 163 107 / 0.14);
+  color: inherit;
+  cursor: auto;
+}
+
+/* ---------- Опасность существ: мечи ---------- */
+.danger {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.25em;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.3;
+}
+
+.danger .swords {
+  display: inline-flex;
+  color: var(--ember);
+}
+
+.danger .sword {
+  width: 0.6em;
+  height: 1.2em;
+}
+
+.danger.is-catastrophe {
+  color: var(--ember);
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+}
+
+/* ---------- Хлебные крошки ---------- */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-top: var(--space-5);
+  font-size: var(--fs-ui);
+  color: var(--text-muted);
+}
+
+.crumbs a {
+  color: var(--text-muted);
+}
+
+.crumbs a:hover {
+  color: var(--accent-strong);
+}
+
+.crumbs span[aria-hidden] {
+  color: var(--line-strong);
+}
+
+/* ---------- Поля ввода и пустые состояния каталогов ---------- */
+.field {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+}
+
+.field:focus-visible {
+  border-color: var(--accent);
+}
+
+.catalog-empty {
+  padding: var(--space-7) 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.muted {
+  color: var(--text-muted);
+}

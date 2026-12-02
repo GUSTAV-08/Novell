@@ -3,6 +3,9 @@
   "images": {
     "characters/kaern-portrait": { "from": "characters/kaern-sheet-1.jpg", "crop": [700, 0, 300, 400] },
     "characters/elvira-portrait": { "from": "characters/elvira-sheet.jpg", "crop": [400, 60, 270, 360] },
-    "characters/shion-portrait": { "from": "characters/shion-sheet.jpg", "crop": [390, 60, 270, 360] }
+    "characters/shion-portrait": { "from": "characters/shion-sheet.jpg", "crop": [390, 60, 270, 360] },
+    "characters/kaern-hero": { "from": "characters/kaern-sheet-1.jpg", "crop": [300, 10, 450, 600] },
+    "characters/elvira-hero": { "from": "characters/elvira-sheet.jpg", "crop": [308, 100, 450, 600] },
+    "characters/shion-hero": { "from": "characters/shion-sheet.jpg", "crop": [344, 55, 450, 600] }
   }
 }

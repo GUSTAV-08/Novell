@@ -130,9 +130,7 @@
   100% { transform: scaleY(0.18); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ambient-fog,
-  .dragon-wing {
-    animation: none;
-  }
+:root[data-motion='reduced'] .ambient-fog,
+:root[data-motion='reduced'] .dragon-wing {
+  animation: none;
 }

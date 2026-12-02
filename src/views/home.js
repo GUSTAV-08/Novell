@@ -186,4 +186,9 @@ export async function mount(root) {
       <span>© ${site.author}, ${site.copyrightYear}. «${site.title}»</span>
       <a href="#/settings">Настройки сайта</a>
     </footer>`);
+
+  // На телефоне наведения нет — эмблема проворачивается по касанию (и обратно по второму)
+  root.querySelector('.cover-emblem')?.addEventListener('click', (event) => {
+    event.currentTarget.classList.toggle('is-spun');
+  });
 }

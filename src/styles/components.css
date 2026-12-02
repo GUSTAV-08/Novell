@@ -473,11 +473,9 @@
   transition: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-    transition: none;
-  }
+:root[data-motion='reduced'] .toast {
+  animation: none;
+  transition: none;
 }
 
 .btn[aria-disabled='true'] {

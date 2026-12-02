@@ -16,7 +16,8 @@ const DRAGON_SVG = `<svg class="dragon" viewBox="0 -24 300 134" aria-hidden="tru
   <path class="dragon-wing" d="${DRAGON_WING}"/>
 </svg>`;
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Анимации выключены системой или в настройках сайта (data-motion выставляют index.html и mode.js)
+const motionReduced = () => document.documentElement.dataset.motion === 'reduced';
 
 let root = null;
 let scene = 'off';
@@ -124,7 +125,7 @@ function planNext(delay) {
 }
 
 function flyDragon() {
-  if (!root || scene === 'off' || reducedMotion.matches) return;
+  if (!root || scene === 'off' || motionReduced()) return;
   // Во скрытой вкладке не летаем: при возвращении onVisibility запланирует новый пролёт.
   if (document.hidden) return;
   const dragon = root.querySelector('.dragon');
@@ -162,7 +163,7 @@ function flyDragon() {
 function scheduleDragon() {
   clearTimeout(dragonTimer);
   dragonTimer = null;
-  if (!root || scene === 'off' || reducedMotion.matches) return;
+  if (!root || scene === 'off' || motionReduced()) return;
   planNext(random(...(TIMING[scene] ?? TIMING.quiet).first));
 }
 
@@ -171,7 +172,7 @@ function scheduleDragon() {
 function applyScene() {
   if (!root) return;
   root.dataset.scene = scene;
-  const animate = !reducedMotion.matches && !document.hidden;
+  const animate = !motionReduced() && !document.hidden;
   if (scene === 'home' && animate) snow.start();
   else snow.stop();
   if (scene === 'off') {
@@ -180,6 +181,16 @@ function applyScene() {
   } else if (!dragonTimer) {
     scheduleDragon();
   }
+}
+
+/** Анимации включили или выключили: дракон улетает сразу, без ожидания следующего пролёта. */
+function onMotion() {
+  if (motionReduced()) {
+    clearTimeout(dragonTimer);
+    dragonTimer = null;
+    flight?.cancel();
+  }
+  applyScene();
 }
 
 function onVisibility() {
@@ -214,7 +225,7 @@ export async function enable(initialScene = scene) {
   document.body.prepend(root);
   snow = createSnow(root.querySelector('.ambient-snow'));
   document.addEventListener('visibilitychange', onVisibility);
-  reducedMotion.addEventListener?.('change', applyScene);
+  window.addEventListener('freydr:motion', onMotion);
   requestAnimationFrame(() => root?.classList.add('is-ready'));
   applyScene();
 }
@@ -227,7 +238,7 @@ export function disable() {
   flight?.cancel();
   flight = null;
   document.removeEventListener('visibilitychange', onVisibility);
-  reducedMotion.removeEventListener?.('change', applyScene);
+  window.removeEventListener('freydr:motion', onMotion);
   root.remove();
   root = null;
 }

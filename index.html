@@ -33,7 +33,11 @@
   <script>
     (function () {
       var mode = null;
-      try { var saved = JSON.parse(localStorage.getItem('freydr:v2') || 'null'); mode = saved && saved.mode; } catch (e) {}
+      var motion = 'auto';
+      try { var saved = JSON.parse(localStorage.getItem('freydr:v2') || 'null'); mode = saved && saved.mode; motion = (saved && saved.motion) || 'auto'; } catch (e) {}
+      // Анимации: «как в системе» (учитывает «Уменьшить движение»), «всегда» или «выключены»
+      var systemReduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.dataset.motion = motion === 'off' || (motion !== 'on' && systemReduced) ? 'reduced' : 'full';
       if (mode !== 'lite' && mode !== 'standard') {
         var c = navigator.connection;
         var slow = c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''));

@@ -57,6 +57,18 @@
   color: var(--accent-strong);
 }
 
+/* Эмблема в шапке — тот же поворот на 960°, что и на обложке главной */
+:root:not([data-mode='lite']):not([data-motion='reduced']) .brand .emblem {
+  transition: transform 2.4s cubic-bezier(0.2, 0.7, 0.15, 1);
+}
+
+@media (hover: hover) {
+  :root:not([data-mode='lite']):not([data-motion='reduced']) .brand:hover .emblem,
+  :root:not([data-mode='lite']):not([data-motion='reduced']) .brand:focus-visible .emblem {
+    transform: rotate(960deg);
+  }
+}
+
 .nav-main {
   display: flex;
   gap: var(--space-1);

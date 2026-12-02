@@ -103,6 +103,7 @@ export function createStore({ storage, key, defaults, debounce = 250 }) {
 
 export const DEFAULTS = {
   mode: null, // 'standard' | 'lite'; null — ещё не выбран, определяется по устройству
+  motion: 'auto', // 'auto' — как в системе («Уменьшить движение»), 'on' — всегда, 'off' — без анимаций
   reader: {
     theme: 'obsidian', // obsidian | sepia | parchment
     font: 'garamond', // garamond | literata | sans

@@ -82,7 +82,7 @@ function latestChapters(book) {
       <div class="home-volume-body">
         ${volume.cover ? html`
           <a class="volume-cover frame" href="#/read" aria-label="${volume.title}: оглавление">
-            <span class="media">${raw(imageTag(volume.cover, { alt: '', sizes: '(min-width: 60rem) 22rem, 100vw' }))}</span>
+            <span class="media">${raw(imageTag(volume.cover, { alt: '', sizes: '(min-width: 60rem) 18rem, 100vw' }))}</span>
             <span class="volume-cover-title">${volume.title}</span>
           </a>` : ''}
         <ol class="rows" reversed>

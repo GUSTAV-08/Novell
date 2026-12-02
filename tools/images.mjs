@@ -19,7 +19,7 @@ const ART = path.join(ROOT, 'art');
 const OUT = path.join(ROOT, 'assets/img');
 const MANIFEST = path.join(ROOT, 'data/images.json');
 const DERIVED = path.join(ART, '_derived.json');
-const PIPELINE_VERSION = 2; // увеличить, если поменялись параметры кодирования — всё пересоберётся
+const PIPELINE_VERSION = 3; // увеличить, если поменялись параметры кодирования — всё пересоберётся
 
 let sharp;
 try {

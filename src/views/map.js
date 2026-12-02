@@ -10,17 +10,32 @@ import { fitView, clampView, zoomAt, centerOf, viewAtCenter } from '../lib/viewp
 import { escapeHtml } from '../lib/markdown.js';
 
 const MAX_ZOOM = 8; // во сколько раз можно приблизить относительно «вся карта»
-const MAX_NATIVE = 2; // но не крупнее двойного размера исходника — дальше только пиксели
+const MAX_NATIVE = 2;
+
+let onRoute = null;
+export function update(info) {
+  onRoute?.(info);
+} // но не крупнее двойного размера исходника — дальше только пиксели
 
 function layerSource(layer, manifest) {
   if (layer.svg) {
-    return { kind: 'svg', width: layer.width ?? 2000, height: layer.height ?? 1000, low: layer.svg, high: layer.svg, highWidth: Infinity };
+    const width = layer.width ?? 2000;
+    return { kind: 'svg', width, height: layer.height ?? 1000, steps: [{ w: Infinity, url: layer.svg }] };
   }
   const info = imageInfo(layer.image);
-  const attrs = imageAttrs(manifest, layer.image);
-  if (!info || !attrs) return null;
-  const urls = info.widths.map((w) => ({ w, url: `${IMAGE_ROOT}${layer.image}-${w}.webp` }));
-  return { kind: 'image', width: info.w, height: info.h, low: urls[0].url, lowWidth: urls[0].w, high: urls.at(-1).url, highWidth: urls.at(-1).w, color: info.color };
+  if (!info || !imageAttrs(manifest, layer.image)) return null;
+  return {
+    kind: 'image',
+    width: info.w,
+    height: info.h,
+    color: info.color,
+    steps: info.widths.map((w) => ({ w, url: `${IMAGE_ROOT}${layer.image}-${w}.webp` })),
+  };
+}
+
+/** Наименьшая ступень, которой хватает для текущего масштаба (иначе — самая крупная). */
+function stepFor(source, displayWidth) {
+  return source.steps.find((s) => s.w >= displayWidth * 0.9) ?? source.steps.at(-1);
 }
 
 export async function mount(root, { params }) {
@@ -63,7 +78,7 @@ export async function mount(root, { params }) {
   let source = null;
   let view = { scale: 1, x: 0, y: 0 };
   let fit = 1;
-  let upgraded = false;
+  let loadedWidth = 0; // ширина загруженной версии слоя
   const box = () => ({ width: stage.clientWidth, height: stage.clientHeight });
   const content = () => ({ width: source.width, height: source.height });
   const limits = () => ({ min: fit, max: Math.max(fit * 2, Math.min(fit * MAX_ZOOM, MAX_NATIVE)) });
@@ -73,15 +88,16 @@ export async function mount(root, { params }) {
     canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
     canvas.style.setProperty('--inverse', String(1 / view.scale));
     stage.classList.toggle('is-zoomed', view.scale > fit * 1.01);
-    // Нужна более чёткая версия? (учитываем плотность экрана; в Лайте — экономим)
+    // Подгружаем более чёткую ступень, когда приближение её требует (в Лайте — без учёта ретины)
     const density = isLite() ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-    if (!upgraded && source.kind === 'image' && view.scale * source.width * density > source.lowWidth * 1.15) {
-      upgraded = true;
+    const step = stepFor(source, view.scale * source.width * density);
+    if (step.w > loadedWidth) {
+      loadedWidth = step.w;
       const loader = new Image();
       loader.onload = () => {
-        if (image.dataset.layer === layer.id) image.src = source.high;
+        if (image.dataset.current === layer.id && step.w >= loadedWidth) image.src = step.url;
       };
-      loader.src = source.high;
+      loader.src = step.url;
     }
   }
 
@@ -118,18 +134,20 @@ export async function mount(root, { params }) {
     const previous = source && keepView ? { center: centerOf(view, box(), content()), zoom: view.scale / fit } : null;
     layer = next;
     source = layerSource(layer, manifest);
-    upgraded = false;
     canvas.style.width = `${source.width}px`;
     canvas.style.height = `${source.height}px`;
-    image.dataset.layer = layer.id;
+    image.dataset.current = layer.id;
     image.style.backgroundColor = source.color ?? '';
-    image.src = source.low;
+    fit = fitView(box(), content()).scale;
+    const first = stepFor(source, fit * source.width * (isLite() ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
+    loadedWidth = first.w;
+    image.src = first.url;
     image.alt = `${map.title ?? 'Карта мира'}: ${layer.name}`;
     fit = fitView(box(), content()).scale;
     view = previous ? viewAtCenter(previous.center, previous.zoom * fit, box(), content()) : fitView(box(), content());
     apply();
     renderMarkers();
-    root.querySelectorAll('[data-layer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layer === layer.id)));
+    root.querySelectorAll('.map-layers [data-layer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layer === layer.id)));
     setTitle(layer.name, 'Карта');
     // Адрес слоя без перерисовки страницы
     history.replaceState(null, '', `#/map/${layer.id}`);
@@ -236,7 +254,13 @@ export async function mount(root, { params }) {
   });
   resize.observe(stage);
 
+  onRoute = ({ params: next }) => {
+    const target = layers.find((l) => l.id === next.layer);
+    if (target && target !== layer) selectLayer(target);
+  };
+
   return () => {
+    onRoute = null;
     resize.disconnect();
     cancelAnimationFrame(animation);
   };

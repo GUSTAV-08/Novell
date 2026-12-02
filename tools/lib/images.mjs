@@ -7,7 +7,7 @@ const IMAGE_EXT = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 
 /** Профили по верхней папке art/: какие ширины готовить и с каким качеством. */
 const PROFILES = {
-  map: { widths: [1000, 2000], quality: 86 },
+  map: { widths: [640, 1200, 2000], quality: 86 },
   ui: { widths: [960, 1600], quality: 72 },
   default: { widths: [400, 800, 1400], quality: 78 },
 };

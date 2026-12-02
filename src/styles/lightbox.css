@@ -1,5 +1,6 @@
 .lightbox {
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -29,6 +30,7 @@
   width: auto;
   height: auto;
   max-width: 100%;
+  max-height: calc(100vh - 9rem);
   max-height: calc(100dvh - 9rem);
   align-self: center;
   object-fit: contain;

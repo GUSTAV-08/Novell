@@ -35,7 +35,7 @@ test('служебные файлы и папки с «_» и не-картин�
 });
 
 test('профиль качества зависит от папки', () => {
-  assert.deepEqual(profileFor('map/political').widths, [1000, 2000]);
+  assert.deepEqual(profileFor('map/political').widths, [640, 1200, 2000]);
   assert.deepEqual(profileFor('characters/draynord-portrait').widths, [400, 800, 1400]);
   assert.ok(profileFor('map/political').quality > profileFor('scenes/first-sea').quality);
 });

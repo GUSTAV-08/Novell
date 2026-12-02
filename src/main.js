@@ -5,6 +5,7 @@
 import { createRouter } from './core/router.js';
 import { initShell, setActiveRoute, renderError } from './ui/shell.js';
 import { startMode, setScene, sceneFor } from './ui/mode.js';
+import { closeLightbox } from './ui/lightbox.js';
 
 const page = (name) => () => import(`./views/${name}.js`);
 
@@ -33,6 +34,10 @@ const router = createRouter({
   notFound: { name: 'not-found', load: page('not-found') },
   outlet,
   onNavigate(info) {
+    // «Назад» или переход по ссылке закрывают окна поверх страницы (галерея управляет своим сама)
+    if (!info.name.startsWith('gallery')) closeLightbox();
+    const search = document.getElementById('search-dialog');
+    if (search?.open) search.close();
     setActiveRoute(info.name);
     setScene(sceneFor(info.name));
   },

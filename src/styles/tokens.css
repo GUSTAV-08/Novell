@@ -134,7 +134,7 @@
   --text-muted: var(--ash);
   --accent: var(--gold);
   --accent-strong: var(--gold-light);
-  --accent-line: color-mix(in srgb, var(--gold) 45%, transparent);
+  --accent-line: rgb(194 163 107 / 0.45);
   --danger: var(--ember);
   --focus-ring: 0 0 0 2px var(--obsidian), 0 0 0 4px var(--gold-light);
   --veil: rgb(12 16 23 / 0.82); /* полупрозрачный фон панелей поверх атмосферы */

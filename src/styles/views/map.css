@@ -10,11 +10,13 @@ body[data-route='map-layer'] .view {
 .map-page {
   display: flex;
   flex-direction: column;
+  height: calc(100vh - var(--header-h)); /* для браузеров без dvh */
   height: calc(100dvh - var(--header-h));
 }
 
 @media (max-width: 60rem) {
   .map-page {
+    height: calc(100vh - var(--header-h) - var(--tabbar-h) - var(--safe-bottom));
     height: calc(100dvh - var(--header-h) - var(--tabbar-h) - var(--safe-bottom));
   }
 }

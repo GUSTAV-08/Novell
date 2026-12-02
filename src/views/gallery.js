@@ -6,7 +6,14 @@ import { getJSON } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
 import { galleryKinds, filterGallery } from '../lib/gallery.js';
-import { openSequence } from '../ui/lightbox.js';
+import { openSequence, closeLightbox } from '../ui/lightbox.js';
+
+// Связь с роутером: адрес #/gallery/<id> открывает арт, «Назад» его закрывает (см. update)
+let onRoute = null;
+
+export function update(info) {
+  onRoute?.(info);
+}
 
 function slide(item, characterNames) {
   const links = [];
@@ -64,18 +71,34 @@ export async function mount(root, { params }) {
   }
   render();
 
+  let pushed = false; // открыли кликом — в истории есть запись, «закрыть» = шаг назад
   const open = (index) => openSequence(shown.map((item) => slide(item, characterNames)), index, {
-    // Адрес следует за открытым артом — им можно поделиться
+    // Листание меняет адрес на месте — им можно поделиться
     onChange: (_, i) => history.replaceState(null, '', `#/gallery/${shown[i].id}`),
     onClose: () => {
-      if (location.hash.startsWith('#/gallery/')) history.replaceState(null, '', '#/gallery');
       setTitle('Галерея');
+      if (!location.hash.startsWith('#/gallery/')) return; // закрыли переходом или «Назад»
+      if (pushed) history.back();
+      else history.replaceState(null, '', '#/gallery');
+      pushed = false;
     },
   });
+  const openById = (id) => {
+    let index = shown.findIndex((item) => item.id === id);
+    if (index === -1 && kind) {
+      kind = '';
+      root.querySelectorAll('.gallery-filter .chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.kind === '')));
+      render();
+      index = shown.findIndex((item) => item.id === id);
+    }
+    if (index !== -1) open(index);
+  };
 
   grid.addEventListener('click', (event) => {
     const button = event.target.closest('[data-index]');
-    if (button) open(Number(button.dataset.index));
+    if (!button) return;
+    pushed = true;
+    window.location.hash = `#/gallery/${shown[Number(button.dataset.index)].id}`;
   });
   root.querySelector('.gallery-filter')?.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-kind]');
@@ -85,8 +108,15 @@ export async function mount(root, { params }) {
     render();
   });
 
-  if (params.id) {
-    const index = shown.findIndex((item) => item.id === params.id);
-    if (index !== -1) open(index);
-  }
+  onRoute = ({ params: next }) => {
+    if (next.id) openById(next.id);
+    else {
+      pushed = false;
+      closeLightbox();
+    }
+  };
+  if (params.id) openById(params.id);
+  return () => {
+    onRoute = null;
+  };
 }

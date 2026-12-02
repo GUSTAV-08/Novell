@@ -122,12 +122,13 @@
     <div class="search-field">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
       <input id="search-input" type="search" placeholder="Герои, места, звери, главы…" autocomplete="off" spellcheck="false"
-             role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list" aria-label="Что найти">
+             aria-label="Что найти" aria-controls="search-results" aria-describedby="search-status">
       <button class="icon-button" type="button" data-search-close aria-label="Закрыть поиск">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <ul class="search-results" id="search-results" role="listbox" aria-label="Результаты"></ul>
+    <p class="visually-hidden" id="search-status" aria-live="polite"></p>
+    <ul class="search-results" id="search-results" aria-label="Результаты поиска"></ul>
   </dialog>
 </body>
 </html>

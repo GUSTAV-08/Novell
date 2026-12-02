@@ -56,6 +56,7 @@ export function createRouter({ routes, notFound, outlet, onNavigate, onRendered,
   let cleanup = null;
   let lastHash = null;
   let linkNavigation = false;
+  let mounted = null; // модуль страницы, которая сейчас на экране
 
   // Переход по ссылке — наверх страницы; «Назад» — туда, где читатель остановился.
   document.addEventListener('click', (event) => {
@@ -86,6 +87,13 @@ export function createRouter({ routes, notFound, outlet, onNavigate, onRendered,
     try {
       const module = await match.route.load();
       if (current !== token) return;
+      // Та же страница с другими параметрами (галерея: открыт другой арт, карта: другой слой) —
+      // страница может обновиться сама, без перерисовки и сброса прокрутки.
+      if (module === mounted && typeof module.update === 'function') {
+        module.update(info);
+        onRendered?.({ ...info, fromLink, updated: true });
+        return;
+      }
       cleanup?.();
       cleanup = null;
       outlet.classList.remove('is-entering');
@@ -95,6 +103,7 @@ export function createRouter({ routes, notFound, outlet, onNavigate, onRendered,
         return;
       }
       cleanup = typeof result === 'function' ? result : null;
+      mounted = module;
       void outlet.offsetWidth; // перезапуск анимации появления
       outlet.classList.add('is-entering');
 
@@ -107,6 +116,7 @@ export function createRouter({ routes, notFound, outlet, onNavigate, onRendered,
       onRendered?.({ ...info, fromLink });
     } catch (error) {
       if (current !== token) return;
+      mounted = null;
       onError?.(error, info);
     }
   }

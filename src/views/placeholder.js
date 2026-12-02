@@ -3,11 +3,10 @@
  * Показывает, что уже есть в данных, и ведёт обратно.
  */
 import { getJSON } from '../core/data.js';
-import { html, raw, setTitle, plural } from '../core/dom.js';
+import { html, raw, setTitle } from '../core/dom.js';
 import { emblem } from '../ui/icons.js';
 
 const SECTIONS = {
-  read: { title: 'Читальня', stage: 'этапе 2', fact: (b) => `В книге ${b.counts.chapters} ${plural(b.counts.chapters, ['глава', 'главы', 'глав'])}.` },
   characters: { title: 'Персонажи', stage: 'этапе 3', fact: (b) => `Анкет героев: ${b.counts.characters}.` },
   codex: { title: 'Кодекс', stage: 'этапе 3', fact: (b) => `Статей о мире: ${b.counts.articles}.` },
   map: { title: 'Карта мира', stage: 'этапе 4', fact: (b) => `Слоёв карты: ${b.counts.mapLayers}.` },
@@ -15,7 +14,6 @@ const SECTIONS = {
 };
 
 const ROUTE_SECTION = {
-  toc: 'read', chapter: 'read',
   characters: 'characters', character: 'characters',
   codex: 'codex', 'codex-category': 'codex', article: 'codex',
   map: 'map', 'map-layer': 'map',
@@ -23,7 +21,7 @@ const ROUTE_SECTION = {
 };
 
 export async function mount(root, { name }) {
-  const section = SECTIONS[ROUTE_SECTION[name]] ?? SECTIONS.read;
+  const section = SECTIONS[ROUTE_SECTION[name]] ?? SECTIONS.characters;
   const build = await getJSON('build');
   setTitle(section.title);
   root.innerHTML = String(html`

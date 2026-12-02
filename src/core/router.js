@@ -98,10 +98,13 @@ export function createRouter({ routes, notFound, outlet, onNavigate, onRendered,
       void outlet.offsetWidth; // перезапуск анимации появления
       outlet.classList.add('is-entering');
 
-      const remembered = scrollMemory.get(hash);
-      window.scrollTo(0, !fromLink && remembered !== undefined ? remembered : 0);
-      if (fromLink) outlet.querySelector('h1')?.focus({ preventScroll: true });
-      onRendered?.(info);
+      // Страница может сама управлять прокруткой (читалка возвращает к нужному абзацу).
+      if (!module.manageScroll) {
+        const remembered = scrollMemory.get(hash);
+        window.scrollTo(0, !fromLink && remembered !== undefined ? remembered : 0);
+        if (fromLink) outlet.querySelector('h1')?.focus({ preventScroll: true });
+      }
+      onRendered?.({ ...info, fromLink });
     } catch (error) {
       if (current !== token) return;
       onError?.(error, info);

@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { emblem, divider, icons } from '../ui/icons.js';
 import { renderInline } from '../lib/markdown.js';
 import { formatChapterHeading } from '../lib/book.js';
+import { continueTarget } from '../lib/reader.js';
 
 const LATEST_COUNT = 7;
 
@@ -26,14 +27,13 @@ function findChapter(book, ref) {
 }
 
 function continueAction(book) {
-  const last = store().get('progress.last');
-  const found = findChapter(book, last);
-  if (found) {
-    const percent = Math.round((last.ratio ?? 0) * 100);
+  const target = continueTarget(book, store().get('progress'));
+  if (target) {
+    const done = target.percent > 0 && target.percent < 100 ? `, прочитано ${target.percent}%` : '';
     return html`
-      <a class="btn btn-primary btn-stack" href="#/read/${found.volume.number}/${found.chapter.id}">
-        Продолжить чтение
-        <span class="btn-sub">${formatChapterHeading(found.chapter)}${percent > 0 && percent < 100 ? `, прочитано ${percent}%` : ''}</span>
+      <a class="btn btn-primary btn-stack" href="#/read/${target.volume.number}/${target.chapter.id}">
+        ${target.fresh ? 'Читать дальше' : 'Продолжить чтение'}
+        <span class="btn-sub">${formatChapterHeading(target.chapter)}${done}</span>
       </a>`;
   }
   const first = book.volumes[0];

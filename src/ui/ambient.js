@@ -109,41 +109,61 @@ function createSnow(canvas) {
 
 const random = (min, max) => min + Math.random() * (max - min);
 
+// Главная: первый пролёт через 3–5 с, дальше раз в 15–25 с. Остальные страницы — реже.
+const TIMING = {
+  home: { first: [3000, 5000], every: [15000, 25000] },
+  quiet: { first: [8000, 15000], every: [45000, 80000] },
+};
+
+function planNext(delay) {
+  clearTimeout(dragonTimer);
+  dragonTimer = setTimeout(() => {
+    dragonTimer = null;
+    flyDragon();
+  }, delay);
+}
+
 function flyDragon() {
-  if (!root || document.hidden || scene === 'off') return;
+  if (!root || scene === 'off' || reducedMotion.matches) return;
+  // Во скрытой вкладке не летаем: при возвращении onVisibility запланирует новый пролёт.
+  if (document.hidden) return;
   const dragon = root.querySelector('.dragon');
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const size = Math.max(110, Math.min(230, vw * 0.16)) * (scene === 'quiet' ? 0.8 : 1);
+  const size = Math.max(140, Math.min(300, vw * 0.2)) * (scene === 'quiet' ? 0.85 : 1);
   const leftToRight = Math.random() < 0.35;
   const startX = leftToRight ? -size * 1.4 : vw + size * 0.4;
   const endX = leftToRight ? vw + size * 0.4 : -size * 1.4;
-  const startY = vh * random(0.08, 0.26);
-  const endY = startY + vh * random(-0.08, 0.06);
+  const startY = vh * random(0.06, 0.22);
+  const endY = startY + vh * random(-0.06, 0.06);
   const flip = leftToRight ? -1 : 1;
-  const duration = random(15000, 22000) * Math.max(0.75, Math.min(1.25, vw / 1280));
+  const duration = random(10000, 14000) * Math.max(0.75, Math.min(1.2, vw / 1280));
+  const peak = 0.88;
 
   dragon.style.width = `${size}px`;
-  dragon.style.opacity = '0';
   flight?.cancel();
   flight = dragon.animate(
     [
       { transform: `translate(${startX}px, ${startY}px) scale(${flip * 0.92}, 0.92)`, opacity: 0 },
-      { opacity: 0.62, offset: 0.12 },
-      { transform: `translate(${(startX + endX) / 2}px, ${(startY + endY) / 2 - vh * 0.03}px) scale(${flip}, 1)`, opacity: 0.62, offset: 0.5 },
-      { opacity: 0.62, offset: 0.86 },
+      { opacity: peak, offset: 0.1 },
+      { transform: `translate(${(startX + endX) / 2}px, ${(startY + endY) / 2 - vh * 0.03}px) scale(${flip}, 1)`, opacity: peak, offset: 0.5 },
+      { opacity: peak, offset: 0.88 },
       { transform: `translate(${endX}px, ${endY}px) scale(${flip * 0.96}, 0.96)`, opacity: 0 },
     ],
     { duration, easing: 'linear', fill: 'forwards' },
   );
-  flight.onfinish = () => scheduleDragon();
+
+  const timing = TIMING[scene] ?? TIMING.quiet;
+  const gap = random(...timing.every);
+  // Отсчёт от начала пролёта, но не раньше, чем закончится текущий.
+  planNext(scene === 'home' ? Math.max(duration + 2500, gap) : duration + gap);
 }
 
-function scheduleDragon(first = false) {
+function scheduleDragon() {
   clearTimeout(dragonTimer);
+  dragonTimer = null;
   if (!root || scene === 'off' || reducedMotion.matches) return;
-  const delay = first ? random(5000, 11000) : scene === 'home' ? random(40000, 75000) : random(70000, 130000);
-  dragonTimer = setTimeout(flyDragon, delay);
+  planNext(random(...(TIMING[scene] ?? TIMING.quiet).first));
 }
 
 /* ---------------- Сцены ---------------- */
@@ -158,7 +178,7 @@ function applyScene() {
     clearTimeout(dragonTimer);
     flight?.cancel();
   } else if (!dragonTimer) {
-    scheduleDragon(true);
+    scheduleDragon();
   }
 }
 
@@ -167,7 +187,7 @@ function onVisibility() {
     snow?.stop();
     flight?.pause();
   } else {
-    flight?.play();
+    if (flight?.playState === 'paused') flight.play();
     applyScene();
   }
 }

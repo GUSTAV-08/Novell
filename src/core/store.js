@@ -104,15 +104,17 @@ export function createStore({ storage, key, defaults, debounce = 250 }) {
 export const DEFAULTS = {
   mode: null, // 'standard' | 'lite'; null — ещё не выбран, определяется по устройству
   reader: {
-    theme: 'obsidian',
-    font: 'garamond',
+    theme: 'obsidian', // obsidian | sepia | parchment
+    font: 'garamond', // garamond | literata | sans
     fontSize: 19,
-    lineHeight: 'normal',
-    width: 'normal',
+    lineHeight: 'normal', // compact | normal | relaxed
+    width: 'normal', // narrow | normal | wide
+    align: 'left', // left | justify
+    swipe: true,
   },
   progress: {
-    last: null, // { volume, chapter, paragraph, ratio, at }
-    chapters: {}, // "1/12" → { ratio, done, at }
+    last: null, // { volume, chapter, p, ratio, at }
+    chapters: {}, // "1/12" → { p, ratio, done, at }
   },
 };
 

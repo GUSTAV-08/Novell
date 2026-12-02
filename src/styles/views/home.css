@@ -42,6 +42,17 @@
   height: 100%;
 }
 
+/* Эмблема проворачивается при наведении (только «Стандарт» и устройства с мышью) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-mode='lite']) .cover-emblem .emblem {
+    transition: transform 2.4s cubic-bezier(0.2, 0.7, 0.15, 1);
+  }
+
+  :root:not([data-mode='lite']) .cover-emblem:hover .emblem {
+    transform: rotate(960deg);
+  }
+}
+
 /* Надпись на окладе: гравированное тусклое золото — единственный «громкий» элемент сайта */
 .cover-title {
   font-size: var(--fs-display);

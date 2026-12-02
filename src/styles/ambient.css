@@ -97,9 +97,10 @@
   left: 0;
   width: 180px;
   height: auto;
-  fill: #05080d;
+  fill: #030508;
   opacity: 0;
-  filter: blur(0.4px);
+  /* Лунный контур — силуэт читается даже на тёмном небе */
+  filter: drop-shadow(0 0 1.2px rgb(170 195 230 / 0.55)) drop-shadow(0 0 14px rgb(120 150 200 / 0.22));
   will-change: transform, opacity;
   overflow: visible;
 }

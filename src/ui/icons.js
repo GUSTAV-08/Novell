@@ -17,6 +17,7 @@ export const icons = {
   back: icon('<path d="m15 5-7 7 7 7"/>'),
   forward: icon('<path d="m9 5 7 7-7 7"/>'),
   list: icon('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
+  check: icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
 };
 
 /** Знак проекта: компас из рун (вегвизир). */

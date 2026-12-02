@@ -10,8 +10,8 @@ const page = (name) => () => import(`./views/${name}.js`);
 
 const routes = [
   { name: 'home', pattern: '/', load: page('home') },
-  { name: 'toc', pattern: '/read', load: page('placeholder') },
-  { name: 'chapter', pattern: '/read/:volume/:chapter', load: page('placeholder') },
+  { name: 'toc', pattern: '/read', load: page('toc') },
+  { name: 'chapter', pattern: '/read/:volume/:chapter', load: page('chapter') },
   { name: 'characters', pattern: '/characters', load: page('placeholder') },
   { name: 'character', pattern: '/characters/:id', load: page('placeholder') },
   { name: 'codex', pattern: '/codex', load: page('placeholder') },

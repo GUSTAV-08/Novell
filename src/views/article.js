@@ -9,7 +9,7 @@ import { parseFrontMatter } from '../lib/frontmatter.js';
 import { parseBlocks, renderBlocks } from '../lib/markdown.js';
 import { createLinkResolver } from '../lib/links.js';
 import { neighbours } from '../lib/codex.js';
-import { emblem, divider } from '../ui/icons.js';
+import { emblem, divider, icons } from '../ui/icons.js';
 import { dangerHtml } from '../ui/danger.js';
 
 function notFound(root, params) {
@@ -60,6 +60,7 @@ export async function mount(root, { params }) {
               ${article.region ? html`<span class="article-region">Регион: ${regionLink ? html`<a href="#/codex/${regionLink}">${article.region}</a>` : article.region}</span>` : ''}
               ${article.danger ? raw(dangerHtml(article.danger)) : ''}
             </p>` : ''}
+          <p class="share-row"><button class="share-button" type="button" data-share>${raw(icons.share)}<span>Поделиться</span></button></p>
         </header>
         ${article.image ? html`<figure class="article-figure">${raw(imageTag(article.image, { alt: article.title, sizes: '(min-width: 48rem) 44rem, 100vw' }))}</figure>` : ''}
         <div class="article-body">

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planWidths, imageIdFromPath, profileFor } from '../tools/lib/images.mjs';
+import { planWidths, imageIdFromPath, profileFor, socialCardPlan } from '../src/lib/imageplan.js';
 
 test('ширины: берутся целевые меньше оригинала, сверху — сам оригинал', () => {
   assert.deepEqual(planWidths(1086, [400, 800, 1400]), [400, 800, 1086]);
@@ -38,4 +38,14 @@ test('профиль качества зависит от папки', () => {
   assert.deepEqual(profileFor('map/political').widths, [640, 1200, 2000]);
   assert.deepEqual(profileFor('characters/draynord-portrait').widths, [400, 800, 1400]);
   assert.ok(profileFor('map/political').quality > profileFor('scenes/first-sea').quality);
+});
+
+test('карточка для соцсетей: широкие кадры обрезаются по рамке, остальные вписываются на размытый фон', () => {
+  assert.deepEqual(socialCardPlan('map/general', 1918, 1077), { fit: 'cover' });
+  assert.deepEqual(socialCardPlan('covers/yggdrasil-sunset', 1536, 1024), { fit: 'contain' });
+  assert.deepEqual(socialCardPlan('characters/kaern-hero', 450, 600), { fit: 'contain' });
+});
+
+test('карточка для соцсетей не нужна служебным картинкам оформления', () => {
+  assert.equal(socialCardPlan('ui/mountains', 1536, 1024), null);
 });

@@ -166,3 +166,23 @@ body[data-route='map-layer'] .view {
 .map-hint.is-hidden {
   opacity: 0;
 }
+
+.map-offline {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(100% - 2 * var(--gutter), 26rem);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  text-align: center;
+  background: var(--veil);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-2);
+  transform: translate(-50%, -50%);
+}
+
+.map-offline[hidden] {
+  display: none;
+}

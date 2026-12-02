@@ -1,10 +1,76 @@
 /**
- * Настройки: режим сайта, сброс прогресса, сведения о версии.
+ * Настройки: режим сайта, чтение без интернета, сброс прогресса, сведения о версии.
  */
 import { getJSON } from '../core/data.js';
 import { html, loadStyle, setTitle, plural, formatNumber } from '../core/dom.js';
 import { store } from '../core/store.js';
+import { offlineSupported, offlineStatus, saveForOffline, clearOffline } from '../core/offline.js';
 import { getMode, setMode } from '../ui/mode.js';
+
+const megabytes = (bytes) => `${(bytes / 1048576).toLocaleString('ru', { maximumFractionDigits: 1 })} МБ`;
+
+/** Раздел «Чтение без интернета»: сколько глав на устройстве, скачать всё, удалить. */
+async function mountOffline(section) {
+  const summary = section.querySelector('[data-offline-summary]');
+  const saveButton = section.querySelector('[data-offline-save]');
+  const clearButton = section.querySelector('[data-offline-clear]');
+  const progress = section.querySelector('progress');
+  const status = section.querySelector('[data-offline-status]');
+  if (!offlineSupported()) {
+    summary.textContent = 'Этот браузер не умеет сохранять сайт для чтения без интернета. Попробуйте свежую версию Chrome, Safari, Firefox или Edge.';
+    saveButton.hidden = true;
+    clearButton.hidden = true;
+    return;
+  }
+  async function refresh() {
+    try {
+      const info = await offlineStatus();
+      const all = info.saved === info.chapters;
+      summary.textContent = `На устройстве ${info.saved} из ${info.chapters} ${plural(info.chapters, ['главы', 'глав', 'глав'])}${info.usage ? ` · занято ${megabytes(info.usage)}` : ''}.`;
+      saveButton.textContent = all ? 'Обновить сохранённую книгу' : 'Скачать всю книгу';
+      clearButton.hidden = info.saved === 0;
+    } catch {
+      summary.textContent = 'Не удалось проверить сохранённые главы — нужен интернет для первой загрузки.';
+    }
+  }
+  let busy = false;
+  saveButton.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    // aria-disabled вместо disabled: фокус клавиатуры остаётся на кнопке
+    saveButton.setAttribute('aria-disabled', 'true');
+    clearButton.hidden = true;
+    progress.hidden = false;
+    progress.value = 0;
+    status.textContent = 'Сохраняем книгу, анкеты героев и Кодекс…';
+    try {
+      const { total, failed } = await saveForOffline({
+        onProgress: (done, all) => {
+          progress.max = all;
+          progress.value = done;
+        },
+      });
+      status.textContent = failed
+        ? `Сохранено ${total - failed} из ${total} файлов. Остальные не скачались — проверьте связь и нажмите ещё раз.`
+        : 'Готово: книга, анкеты и Кодекс доступны без интернета. Иллюстрации сохраняются по мере просмотра.';
+    } catch {
+      status.textContent = 'Не получилось: для скачивания нужен интернет. Попробуйте ещё раз, когда появится связь.';
+    }
+    progress.hidden = true;
+    saveButton.removeAttribute('aria-disabled');
+    busy = false;
+    refresh();
+  });
+  clearButton.addEventListener('click', async () => {
+    if (busy) return;
+    // eslint-disable-next-line no-alert
+    if (!window.confirm('Удалить сохранённые главы, статьи и иллюстрации с этого устройства? Прогресс чтения останется.')) return;
+    await clearOffline();
+    status.textContent = 'Сохранённые главы удалены. Сайт по-прежнему откроется без сети, а главы снова сохранятся при чтении.';
+    refresh();
+  });
+  await refresh();
+}
 
 const MODES = [
   {
@@ -44,11 +110,23 @@ export async function mount(root) {
         <p class="settings-note">Если в системе включено «Уменьшить движение», анимации отключаются в любом режиме.</p>
       </section>
 
+      <section class="settings-group settings-offline" aria-labelledby="offline-title">
+        <h2 id="offline-title">Чтение без интернета</h2>
+        <p>Открытые главы и страницы сохраняются на устройстве сами — в дороге и в метро их можно перечитать без сети. Чтобы взять с собой всю книгу, скачайте её заранее: это только текст, несколько мегабайт.</p>
+        <p class="settings-note" data-offline-summary>Проверяем, что уже сохранено…</p>
+        <p class="settings-actions">
+          <button class="btn btn-primary" type="button" data-offline-save>Скачать всю книгу</button>
+          <button class="btn" type="button" data-offline-clear hidden>Удалить сохранённое</button>
+        </p>
+        <progress class="settings-progress" max="1" value="0" hidden aria-label="Сохранение книги"></progress>
+        <p class="settings-status" data-offline-status role="status" aria-live="polite"></p>
+      </section>
+
       <section class="settings-group" aria-labelledby="reading-title">
         <h2 id="reading-title">Чтение</h2>
         <p>Шрифт, размер текста и тема страницы настраиваются прямо в читалке. Место, где вы остановились, запоминается в каждой главе.</p>
         <p><button class="btn" type="button" data-reset-progress>Сбросить прогресс чтения</button></p>
-        <p class="settings-status" role="status" aria-live="polite"></p>
+        <p class="settings-status" data-progress-status role="status" aria-live="polite"></p>
       </section>
 
       <section class="settings-group" aria-labelledby="about-title">
@@ -61,7 +139,8 @@ export async function mount(root) {
   for (const input of root.querySelectorAll('input[name="mode"]')) {
     input.addEventListener('change', () => setMode(input.value));
   }
-  const status = root.querySelector('.settings-status');
+  mountOffline(root.querySelector('.settings-offline'));
+  const status = root.querySelector('[data-progress-status]');
   root.querySelector('[data-reset-progress]').addEventListener('click', () => {
     // eslint-disable-next-line no-alert
     if (!window.confirm('Сбросить прогресс чтения во всех главах? Это нельзя отменить.')) return;

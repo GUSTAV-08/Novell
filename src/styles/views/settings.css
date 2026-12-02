@@ -29,3 +29,16 @@
 .settings-status {
   color: var(--accent-strong);
 }
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.settings-progress {
+  width: 100%;
+  max-width: var(--measure);
+  height: 0.5rem;
+  accent-color: var(--accent);
+}

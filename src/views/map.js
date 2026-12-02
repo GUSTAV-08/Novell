@@ -29,7 +29,7 @@ function layerSource(layer, manifest) {
     width: info.w,
     height: info.h,
     color: info.color,
-    steps: info.widths.map((w) => ({ w, url: `${IMAGE_ROOT}${layer.image}-${w}.webp` })),
+    steps: info.widths.map((w) => ({ w, url: `${IMAGE_ROOT}${layer.image}-${w}.webp${info.fp ? `?v=${info.fp}` : ''}` })),
   };
 }
 
@@ -66,6 +66,7 @@ export async function mount(root, { params }) {
           </button>
         </div>
         <p class="map-hint">Тяните, чтобы двигать. Колесо или два пальца — приблизить.</p>
+        <p class="map-offline" role="status" hidden>Этот слой карты ещё не сохранён на устройстве. Откройте его, когда появится интернет, — дальше он будет доступен и без сети.</p>
       </div>
     </div>`);
 
@@ -74,6 +75,11 @@ export async function mount(root, { params }) {
   const image = root.querySelector('.map-image');
   const markersEl = root.querySelector('.map-markers');
   const hint = root.querySelector('.map-hint');
+  const offlineNote = root.querySelector('.map-offline');
+  // Без сети вместо несохранённой картинки приходит пустая заглушка (sw.js) — объясняем, что случилось
+  const isBlank = (img) => img.naturalWidth <= 1;
+  image.addEventListener('load', () => { offlineNote.hidden = !isBlank(image); });
+  image.addEventListener('error', () => { offlineNote.hidden = false; });
 
   let source = null;
   let view = { scale: 1, x: 0, y: 0 };
@@ -95,7 +101,7 @@ export async function mount(root, { params }) {
       loadedWidth = step.w;
       const loader = new Image();
       loader.onload = () => {
-        if (image.dataset.current === layer.id && step.w >= loadedWidth) image.src = step.url;
+        if (!isBlank(loader) && image.dataset.current === layer.id && step.w >= loadedWidth) image.src = step.url;
       };
       loader.src = step.url;
     }
@@ -141,6 +147,7 @@ export async function mount(root, { params }) {
     fit = fitView(box(), content()).scale;
     const first = stepFor(source, fit * source.width * (isLite() ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
     loadedWidth = first.w;
+    offlineNote.hidden = true;
     image.src = first.url;
     image.alt = `${map.title ?? 'Карта мира'}: ${layer.name}`;
     fit = fitView(box(), content()).scale;

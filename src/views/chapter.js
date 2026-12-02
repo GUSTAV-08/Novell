@@ -181,6 +181,7 @@ export async function mount(root, { params, query }) {
         <footer class="chapter-end">
           ${raw(divider())}
           <p class="chapter-end-note">Конец главы</p>
+          <p class="share-row"><button class="share-button" type="button" data-share>${raw(icons.share)}<span>Поделиться главой</span></button></p>
           ${chapterNav(at)}
         </footer>
       </article>

@@ -6,6 +6,7 @@ import { createRouter } from './core/router.js';
 import { initShell, setActiveRoute, renderError } from './ui/shell.js';
 import { startMode, setScene, sceneFor } from './ui/mode.js';
 import { closeLightbox } from './ui/lightbox.js';
+import { registerServiceWorker } from './core/offline.js';
 
 const page = (name) => () => import(`./views/${name}.js`);
 
@@ -49,3 +50,4 @@ const router = createRouter({
 
 router.start();
 startMode();
+registerServiceWorker();

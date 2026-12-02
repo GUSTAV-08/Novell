@@ -18,6 +18,8 @@ export const icons = {
   forward: icon('<path d="m9 5 7 7-7 7"/>'),
   list: icon('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
   check: icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  share: icon('<path d="M12 14.5V3.5"/><path d="m8 7.5 4-4 4 4"/><path d="M8.5 10.5H6v10h12v-10h-2.5"/>'),
+  offline: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'),
 };
 
 /** Знак проекта: компас из рун (вегвизир). */

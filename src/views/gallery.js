@@ -73,6 +73,7 @@ export async function mount(root, { params }) {
 
   let pushed = false; // открыли кликом — в истории есть запись, «закрыть» = шаг назад
   const open = (index) => openSequence(shown.map((item) => slide(item, characterNames)), index, {
+    shareable: true,
     // Листание меняет адрес на месте — им можно поделиться
     onChange: (_, i) => history.replaceState(null, '', `#/gallery/${shown[i].id}`),
     onClose: () => {

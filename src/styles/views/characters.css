@@ -606,3 +606,7 @@
   max-width: none;
   padding-bottom: var(--space-7);
 }
+
+.profile-head .share-row {
+  margin-top: var(--space-4);
+}

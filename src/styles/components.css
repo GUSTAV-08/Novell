@@ -390,3 +390,97 @@
 .muted {
   color: var(--text-muted);
 }
+
+/* ---------- «Поделиться» ---------- */
+.share-row {
+  margin: 0;
+}
+
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  letter-spacing: 0.04em;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-round);
+  cursor: pointer;
+  transition: color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.share-button:hover,
+.share-button:focus-visible {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+.share-button .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* ---------- Уведомления ---------- */
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-5) + var(--safe-bottom));
+  z-index: 60;
+  display: grid;
+  gap: var(--space-2);
+  width: min(100% - 2 * var(--gutter), 28rem);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  line-height: 1.4;
+  background: var(--surface-raised);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-deep);
+  animation: toast-in var(--dur-base) var(--ease-out);
+  transition: opacity var(--dur-base), transform var(--dur-base);
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(0.5rem);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media (max-width: 60rem) {
+  .toast-region {
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--space-3));
+  }
+}
+
+:root[data-mode='lite'] .toast {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+    transition: none;
+  }
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}

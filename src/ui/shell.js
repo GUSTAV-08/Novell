@@ -5,6 +5,8 @@ import { getJSON } from '../core/data.js';
 import { html, raw, $, $$ } from '../core/dom.js';
 import { searchDocs } from '../lib/search.js';
 import { emblem } from './icons.js';
+import { initToasts, toast } from './toast.js';
+import { initShare } from './share.js';
 
 const SECTION_OF_ROUTE = {
   toc: 'read',
@@ -166,9 +168,18 @@ function initSpoilers() {
   });
 }
 
+/** Связь пропала или вернулась — коротко сообщаем, что сохранённое по-прежнему читается. */
+function initConnectionNotices() {
+  window.addEventListener('offline', () => toast('Нет подключения к интернету. Открытые раньше главы и страницы доступны без сети.'));
+  window.addEventListener('online', () => toast('Связь восстановлена.'));
+}
+
 export function initShell() {
+  initToasts();
   initSearch();
   initSpoilers();
+  initShare();
+  initConnectionNotices();
   // «Перейти к содержанию» не меняет адрес (иначе hash-маршрутизатор принял бы его за страницу)
   $('.skip-link')?.addEventListener('click', (event) => {
     event.preventDefault();

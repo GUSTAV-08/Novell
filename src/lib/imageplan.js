@@ -1,7 +1,8 @@
 /**
  * Чистая логика конвейера изображений (покрыта тестами в tests/images.test.mjs).
+ * Общая для npm run images (Node + sharp) и загрузки артов в админке (браузер + canvas).
  */
-import { slugify } from '../../src/lib/slug.js';
+import { slugify } from './slug.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 
@@ -11,6 +12,9 @@ const PROFILES = {
   ui: { widths: [960, 1600], quality: 72 },
   default: { widths: [400, 800, 1400], quality: 78 },
 };
+
+/** Карточка превью для соцсетей: 1200×630, JPEG (WebP понимают не все соцсети). */
+export const SOCIAL_CARD = { width: 1200, height: 630, quality: 82, dir: 'assets/og/' };
 
 export function profileFor(id) {
   return PROFILES[id.split('/')[0]] ?? PROFILES.default;
@@ -35,4 +39,14 @@ export function imageIdFromPath(relPath) {
   if (!IMAGE_EXT.test(relPath)) return null;
   const file = parts.pop().replace(IMAGE_EXT, '');
   return [...parts.map(slugify), slugify(file)].join('/');
+}
+
+/**
+ * Как сделать карточку 1200×630 из картинки: почти такие же широкие кадры обрезаются по рамке,
+ * остальные (портреты, обложки) вписываются целиком поверх размытой и затемнённой копии.
+ * Служебным картинкам оформления (ui/) карточка не нужна — null.
+ */
+export function socialCardPlan(id, width, height) {
+  if (id.split('/')[0] === 'ui') return null;
+  return { fit: width / height >= 1.6 ? 'cover' : 'contain' };
 }

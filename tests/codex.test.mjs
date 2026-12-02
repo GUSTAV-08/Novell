@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dangerTokens, groupArticles, neighbours } from '../src/lib/codex.js';
-import { computeBacklinks } from '../tools/lib/content.mjs';
+import { computeBacklinks } from '../src/lib/content.js';
 import { createLinkResolver } from '../src/lib/links.js';
 
 test('опасность разбивается на текст и мечи', () => {

@@ -1,7 +1,7 @@
 /**
  * Чистые функции сборщика контента (покрыты тестами в tests/content.test.mjs).
  */
-import { parseBlocks, typography } from '../../src/lib/markdown.js';
+import { parseBlocks, typography } from './markdown.js';
 
 /* ---------- Опасность существ ---------- */
 
@@ -33,24 +33,28 @@ export function countWords(text) {
 
 /* ---------- Выдержки ---------- */
 
-function stripInline(text) {
+function stripInline(text, spoilers) {
   return String(text)
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
+    .replace(/\|\|([\s\S]*?)\|\|/g, spoilers === 'keep' ? '$1' : '…')
     .replace(/\|\|/g, '')
     .replace(/\*\*/g, '')
     .replace(/\*/g, '');
 }
 
-/** Простой текст для карточек и подсказок: без заголовков, иллюстраций и разметки. */
-export function excerpt(body, maxLength = 220) {
+/**
+ * Простой текст для карточек и подсказок: без заголовков, иллюстраций и разметки.
+ * Спойлеры ||…|| заменяются многоточием; spoilers: 'keep' оставляет их текст (для поиска).
+ */
+export function excerpt(body, maxLength = 220, { spoilers = 'hide' } = {}) {
   const parts = [];
   for (const block of parseBlocks(body, { mode: 'article' })) {
     if (block.type === 'paragraph') parts.push(block.text);
     else if (block.type === 'quote') parts.push(...block.lines);
     else if (block.type === 'list') parts.push(...block.items);
   }
-  const plain = parts.map((part) => typography(stripInline(part))).join(' ').replace(/\s+/g, ' ').trim();
+  const plain = parts.map((part) => typography(stripInline(part, spoilers))).join(' ').replace(/\s+/g, ' ').trim();
   if (plain.length <= maxLength) return plain;
   const cut = plain.slice(0, maxLength);
   const lastSpace = cut.lastIndexOf(' ');

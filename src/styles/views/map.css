@@ -1,0 +1,166 @@
+/* ==========================================================================
+   Карта: панель слоёв и рабочее поле на всю оставшуюся высоту экрана.
+   ========================================================================== */
+
+body[data-route='map'] .view,
+body[data-route='map-layer'] .view {
+  padding-bottom: 0;
+}
+
+.map-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--header-h));
+}
+
+@media (max-width: 60rem) {
+  .map-page {
+    height: calc(100dvh - var(--header-h) - var(--tabbar-h) - var(--safe-bottom));
+  }
+}
+
+.map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.map-title {
+  font-size: 1.5rem;
+  letter-spacing: 0.03em;
+}
+
+.map-layers {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.map-layers .chip {
+  flex: none;
+}
+
+.map-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(80% 80% at 50% 50%, rgb(30 38 50 / 0.6), transparent 70%),
+    #090c12;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.map-stage:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--gold-light);
+  border-radius: 0;
+}
+
+.map-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.map-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.map-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  box-shadow: 0 20px 60px -20px rgb(0 0 0 / 0.8);
+}
+
+/* Метки (на будущее: content/map/map.json → markers) */
+.map-markers {
+  position: absolute;
+  inset: 0;
+}
+
+.map-marker {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  transform: translate(-0.35rem, -50%) scale(var(--inverse, 1));
+  transform-origin: 0.35rem 50%;
+  color: var(--frost);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  text-decoration: none;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000, 0 0 8px #000;
+}
+
+.map-marker-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--gold-light);
+  background: var(--obsidian);
+  transform: rotate(45deg);
+}
+
+.map-controls {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+  box-shadow: var(--shadow-deep);
+}
+
+.map-controls .icon-button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0;
+  background: rgb(12 16 23 / 0.92);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.map-controls .icon-button:hover {
+  color: var(--accent-strong);
+  background: var(--surface-raised);
+}
+
+.map-hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-4);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  max-width: calc(100% - 8rem);
+  background: rgb(12 16 23 / 0.82);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-round);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.map-hint.is-hidden {
+  opacity: 0;
+}

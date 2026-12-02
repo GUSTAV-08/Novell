@@ -1,0 +1,68 @@
+/* Галерея: плитка разной высоты (CSS-колонки), арты не обрезаются */
+
+.gallery-filter {
+  margin-bottom: var(--space-5);
+}
+
+.masonry {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-7);
+  columns: 3 18rem;
+  column-gap: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .masonry {
+    columns: 2;
+    column-gap: var(--space-3);
+  }
+}
+
+.tile {
+  break-inside: avoid;
+  margin-bottom: var(--space-5);
+}
+
+.tile-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-1);
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.tile-open img {
+  width: 100%;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.tile-open:hover {
+  border-color: var(--accent);
+}
+
+.tile-open:hover img {
+  transform: scale(1.025);
+}
+
+.tile-caption {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: var(--space-2);
+}
+
+.tile-label {
+  color: var(--accent);
+  font-size: var(--fs-small);
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+}
+
+.tile-title {
+  font-size: var(--fs-ui);
+  line-height: 1.35;
+}

@@ -17,10 +17,10 @@ const routes = [
   { name: 'codex', pattern: '/codex', load: page('codex') },
   { name: 'codex-category', pattern: '/codex/:category', load: page('codex') },
   { name: 'article', pattern: '/codex/:category/:id', load: page('article') },
-  { name: 'map', pattern: '/map', load: page('placeholder') },
-  { name: 'map-layer', pattern: '/map/:layer', load: page('placeholder') },
-  { name: 'gallery', pattern: '/gallery', load: page('placeholder') },
-  { name: 'gallery-item', pattern: '/gallery/:id', load: page('placeholder') },
+  { name: 'map', pattern: '/map', load: page('map') },
+  { name: 'map-layer', pattern: '/map/:layer', load: page('map') },
+  { name: 'gallery', pattern: '/gallery', load: page('gallery') },
+  { name: 'gallery-item', pattern: '/gallery/:id', load: page('gallery') },
   { name: 'settings', pattern: '/settings', load: page('settings') },
 ];
 

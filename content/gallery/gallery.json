@@ -1,0 +1,154 @@
+{
+  "$comment": "Галерея. planned: true — заготовка без картинки (на сайте не показывается). Подробности в README.",
+  "items": [
+    {
+      "id": "yggdrasil-sunset",
+      "title": "Иггдрасиль на закате",
+      "label": "Обложка тома I",
+      "kind": "cover",
+      "image": "covers/yggdrasil-sunset",
+      "volume": 1
+    },
+    {
+      "id": "draynord-concept",
+      "title": "Последний варвар Драйнорд",
+      "label": "Концепт-арт",
+      "kind": "concept",
+      "image": "characters/draynord-sheet-1",
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "draynord-concept-2",
+      "title": "Драйнорд",
+      "label": "Концепт-арт",
+      "kind": "concept",
+      "image": "characters/draynord-sheet-2",
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "draynord-portrait",
+      "title": "Драйнорд",
+      "label": "Концепт-арт",
+      "kind": "concept",
+      "image": "characters/draynord-portrait",
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "freydr-map",
+      "title": "Политическая карта Фрейдра",
+      "label": "Карта",
+      "kind": "map",
+      "image": "map/general"
+    },
+    {
+      "id": "rebirth",
+      "title": "О Том, Кто Выжил (Возрождение)",
+      "label": "Пролог",
+      "kind": "scene",
+      "planned": true,
+      "volume": 1,
+      "chapter": 0
+    },
+    {
+      "id": "father-axe",
+      "title": "Двойной боевой топор отца варвара",
+      "label": "Глава 1",
+      "kind": "concept",
+      "planned": true,
+      "volume": 1,
+      "chapter": 1,
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "first-sea",
+      "title": "Первый раз на море",
+      "label": "Сцена",
+      "kind": "scene",
+      "image": "scenes/first-sea",
+      "volume": 1,
+      "chapter": 3
+    },
+    {
+      "id": "birth-of-legend",
+      "title": "Рождение легенды: Драйнорд",
+      "label": "Сцена",
+      "kind": "scene",
+      "image": "scenes/birth-of-legend",
+      "volume": 1,
+      "chapter": 1,
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "dwarven-axe-forging",
+      "title": "Ковка гномьей секиры в пещерах",
+      "label": "Концепт-арт",
+      "kind": "concept",
+      "planned": true
+    },
+    {
+      "id": "imperial-fortress",
+      "title": "Крепость-комплекс и бастионы Империи",
+      "label": "Локация",
+      "kind": "location",
+      "planned": true
+    },
+    {
+      "id": "squad-camp",
+      "title": "Лагерь отряда Драйнорда у подножия холма",
+      "label": "Сцена",
+      "kind": "scene",
+      "planned": true,
+      "characters": [
+        "draynord"
+      ]
+    },
+    {
+      "id": "elvira",
+      "title": "Эльвира — Избранная Иггдрасилем",
+      "label": "Персонаж",
+      "kind": "character",
+      "image": "characters/elvira-sheet",
+      "characters": [
+        "elvira"
+      ]
+    },
+    {
+      "id": "shion",
+      "title": "Шион — Верная защитница Пепельного Короля",
+      "label": "Персонаж",
+      "kind": "character",
+      "image": "characters/shion-sheet",
+      "characters": [
+        "shion"
+      ]
+    },
+    {
+      "id": "kaern",
+      "title": "Каэрн — Щит и верный друг Драйнорда",
+      "label": "Персонаж",
+      "kind": "character",
+      "image": "characters/kaern-sheet-2",
+      "characters": [
+        "kaern"
+      ]
+    },
+    {
+      "id": "volume-1-finale",
+      "title": "Иллюстрация — Триумф Героя Империи",
+      "label": "Финал Тома I",
+      "kind": "scene",
+      "planned": true,
+      "volume": 1
+    }
+  ]
+}

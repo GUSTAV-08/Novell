@@ -1,0 +1,8 @@
+{
+  "$comment": "Производные изображения: кадр из другого арта. crop = [x, y, ширина, высота] в пикселях исходника. Используются как обычные id (characters/kaern-portrait).",
+  "images": {
+    "characters/kaern-portrait": { "from": "characters/kaern-sheet-1.jpg", "crop": [700, 0, 300, 400] },
+    "characters/elvira-portrait": { "from": "characters/elvira-sheet.jpg", "crop": [400, 60, 270, 360] },
+    "characters/shion-portrait": { "from": "characters/shion-sheet.jpg", "crop": [390, 60, 270, 360] }
+  }
+}

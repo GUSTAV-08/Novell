@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseChapterHeading, formatChapterHeading } from '../src/lib/book.js';
+
+test('обычный заголовок главы', () => {
+  assert.deepEqual(parseChapterHeading('Глава 1. Последний кадр'), {
+    kind: 'chapter', number: 1, label: 'Глава 1', title: 'Последний кадр',
+  });
+});
+
+test('пролог', () => {
+  assert.deepEqual(parseChapterHeading('Пролог. О Том, Кто Выжил'), {
+    kind: 'prologue', number: 0, label: 'Пролог', title: 'О Том, Кто Выжил',
+  });
+});
+
+test('лишние решётки и пробелы из исходника отбрасываются', () => {
+  assert.equal(parseChapterHeading('# #  69 Эльвира').number, 69);
+  assert.equal(parseChapterHeading('# #  69 Эльвира').title, 'Эльвира');
+  assert.equal(parseChapterHeading('#  Глава 46. Первый камень').title, 'Первый камень');
+});
+
+test('номер без слова «Глава» распознаётся', () => {
+  const h = parseChapterHeading('66. Деревня, где остановилось время');
+  assert.equal(h.number, 66);
+  assert.equal(h.label, 'Глава 66');
+  assert.equal(h.title, 'Деревня, где остановилось время');
+});
+
+test('регистр слова «Глава» не важен', () => {
+  assert.equal(parseChapterHeading('ГЛава 48. Первые трещины').number, 48);
+});
+
+test('хвостовые звёздочки markdown убираются из названия', () => {
+  assert.equal(parseChapterHeading('Глава 52. День, когда небо почернело**').title, 'День, когда небо почернело');
+});
+
+test('глава без названия', () => {
+  const h = parseChapterHeading('# #  70.');
+  assert.equal(h.number, 70);
+  assert.equal(h.title, '');
+  assert.equal(formatChapterHeading(h), 'Глава 70');
+});
+
+test('отсутствующий пробел или точка после номера', () => {
+  assert.equal(parseChapterHeading('Глава 6.Северный Шрам').title, 'Северный Шрам');
+  assert.equal(parseChapterHeading('Глава 67 Деревня').title, 'Деревня');
+});
+
+test('эпилог и интерлюдия без номера', () => {
+  assert.deepEqual(parseChapterHeading('Эпилог'), { kind: 'epilogue', number: null, label: 'Эпилог', title: '' });
+  assert.deepEqual(parseChapterHeading('Интерлюдия. Сон'), { kind: 'interlude', number: null, label: 'Интерлюдия', title: 'Сон' });
+});
+
+test('произвольный заголовок становится названием', () => {
+  assert.deepEqual(parseChapterHeading('Послесловие автора'), { kind: 'other', number: null, label: '', title: 'Послесловие автора' });
+});
+
+test('formatChapterHeading собирает «метка. название»', () => {
+  assert.equal(formatChapterHeading({ label: 'Глава 1', title: 'Последний кадр' }), 'Глава 1. Последний кадр');
+  assert.equal(formatChapterHeading({ label: '', title: 'Послесловие' }), 'Послесловие');
+});

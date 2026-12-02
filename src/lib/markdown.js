@@ -88,13 +88,17 @@ export function escapeHtml(value) {
 const NBSP = ' ';
 const OPENING_CONTEXT = /[\s([{«—–\-*_/]/;
 
-/** Книжная типографика: тире в репликах, ёлочки, многоточие. Исходный текст не меняется — только вывод. */
-export function typography(text) {
+/**
+ * Книжная типографика: тире в репликах, «ёлочки» (внутри них — „лапки“), многоточие.
+ * Исходный текст не меняется — только вывод. depth — сколько кавычек уже открыто снаружи.
+ */
+export function typography(text, { depth: outerDepth = 0 } = {}) {
   let out = String(text);
   out = out.replace(/\.\.\./g, '…');
   out = out.replace(/^[-–—]\s+/, `—${NBSP}`);
   out = out.replace(/\s+[-–—]\s+/g, `${NBSP}— `);
   let result = '';
+  let depth = outerDepth;
   for (let i = 0; i < out.length; i += 1) {
     const ch = out[i];
     if (ch !== '"') {
@@ -102,7 +106,13 @@ export function typography(text) {
       continue;
     }
     const prev = i === 0 ? '' : out[i - 1];
-    result += prev === '' || OPENING_CONTEXT.test(prev) ? '«' : '»';
+    if (prev === '' || OPENING_CONTEXT.test(prev)) {
+      result += depth === 0 ? '«' : '„';
+      depth += 1;
+    } else {
+      depth = Math.max(0, depth - 1);
+      result += depth === 0 ? '»' : '“';
+    }
   }
   return result;
 }
@@ -118,17 +128,18 @@ const SPOILER_OPEN = '<span class="spoiler" tabindex="0" role="button" aria-labe
 
 /**
  * @param {string} text
- * @param {{ typography?: boolean, resolveLink?: (target: string) => string | null, spoilers?: boolean }} [options]
+ * @param {{ typography?: boolean, quoteDepth?: number, resolveLink?: (target: string) => string | null, spoilers?: boolean }} [options]
  */
 export function renderInline(text, options = {}) {
-  const { resolveLink, spoilers = true } = options;
+  const { resolveLink, spoilers = true, quoteDepth = 0 } = options;
   const useTypography = options.typography !== false;
+  const smart = (value) => (useTypography ? typography(value, { depth: quoteDepth }) : value);
   const tokens = [];
 
   // 1. Ссылки [[...]] заменяем на временные метки, чтобы их не задела типографика и разметка.
   let source = String(text).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
     const caption = (label ?? target).trim();
-    const captionHtml = escapeHtml(useTypography ? typography(caption) : caption);
+    const captionHtml = escapeHtml(smart(caption));
     const href = resolveLink ? resolveLink(target.trim()) : null;
     tokens.push(
       href
@@ -138,7 +149,7 @@ export function renderInline(text, options = {}) {
     return `\u0000${tokens.length - 1}\u0000`;
   });
 
-  if (useTypography) source = typography(source);
+  source = smart(source);
   let html = applyEmphasis(escapeHtml(source));
   if (spoilers) html = html.replace(/\|\|(?=\S)([\s\S]*?\S)\|\|/g, `${SPOILER_OPEN}$1</span>`);
   return html.replace(/\u0000(\d+)\u0000/g, (_, index) => tokens[Number(index)]);

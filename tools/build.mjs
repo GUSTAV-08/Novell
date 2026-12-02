@@ -370,7 +370,7 @@ function buildSearch({ book, codex, bodies, characters }) {
       id: a.id,
       category: a.category,
       title: a.title,
-      sub: [categoryTitle.get(a.category), a.region].filter(Boolean).join(' · '),
+      sub: a.region ? `${categoryTitle.get(a.category)}: ${a.region}` : categoryTitle.get(a.category),
       href: `#/codex/${a.category}/${a.id}`,
       text: normalizeText([...(a.aliases ?? []), ...(a.tags ?? []), plainFromMarkdown(bodies.get(`${a.category}/${a.id}`))].join(' ')),
     });

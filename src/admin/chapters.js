@@ -1,0 +1,280 @@
+/**
+ * Админка → Главы: список по томам, редактор главы (Markdown с предпросмотром), тома.
+ */
+import { html } from '../core/dom.js';
+import {
+  CHAPTER_KINDS, composeChapter, parseChapterFile, chapterFileName, nextChapterNumber, chapterHeading, toJsonFile,
+} from './authoring.js';
+import {
+  input, select, checkbox, textarea, readForm, renderPreview, wordStats, insertAtCursor, drafts, draftBanner,
+  runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions,
+} from './ui.js';
+
+const book = (ctx) => ctx.build.outputs['book.json'];
+
+export function render(ctx, { a, b }) {
+  if (!a) return list(ctx);
+  if (a === 'volume') return volumeEditor(ctx, b);
+  if (a === 'new') return editor(ctx, null);
+  return editor(ctx, { volume: Number(a), chapter: b });
+}
+
+/* ---------------- Список ---------------- */
+
+function list(ctx) {
+  const { volumes } = book(ctx);
+  ctx.body.innerHTML = String(html`
+    <div class="adm-toolbar">
+      <a class="btn btn-primary" href="#/admin/chapters/new">Новая глава</a>
+      <a class="btn" href="#/admin/chapters/volume/new">Новый том</a>
+    </div>
+    ${volumes.length ? '' : html`<p class="adm-empty">Томов пока нет — начните с «Новый том».</p>`}
+    ${volumes.map((v) => html`
+      <section class="adm-group" aria-labelledby="vol-${v.number}">
+        <div class="adm-group-head">
+          <h2 id="vol-${v.number}">${v.title}</h2>
+          <a class="adm-link" href="#/admin/chapters/volume/${v.number}">Настройки тома</a>
+        </div>
+        ${v.chapters.length ? html`
+          <ol class="adm-list">
+            ${v.chapters.map((c) => html`
+              <li>
+                <a href="#/admin/chapters/${v.number}/${c.id}">
+                  <span class="adm-list-title">${[c.label, c.title].filter(Boolean).join('. ')}</span>
+                  ${c.draft ? html`<span class="adm-badge">черновик</span>` : ''}
+                  <span class="adm-list-meta">${c.words.toLocaleString('ru')} сл.</span>
+                </a>
+              </li>`)}
+          </ol>` : html`<p class="adm-empty">В томе пока нет глав. Читатели увидят том, когда появится первая глава.</p>`}
+      </section>`)}`);
+}
+
+/* ---------------- Редактор главы ---------------- */
+
+function volumeDir(ctx, number) {
+  return book(ctx).volumes.find((v) => v.number === Number(number))?.id ?? null;
+}
+
+function editor(ctx, target) {
+  const { volumes } = book(ctx);
+  if (!volumes.length) {
+    ctx.body.innerHTML = String(html`<p class="adm-empty">Сначала создайте том: <a href="#/admin/chapters/volume/new">Новый том</a>.</p>`);
+    return;
+  }
+  const volume = target ? volumes.find((v) => v.number === target.volume) : volumes.at(-1);
+  const chapter = target ? volume?.chapters.find((c) => c.id === target.chapter) : null;
+  if (target && !chapter) {
+    ctx.body.innerHTML = String(html`<p class="adm-empty">Глава не найдена. <a href="#/admin/chapters">К списку глав</a></p>`);
+    return;
+  }
+  const path = chapter?.file ?? null;
+  const original = path ? parseChapterFile(ctx.ws.files.get(path)) : null;
+  const fields = original
+    ? { ...original, number: Number.parseInt(chapter.id, 10), volume: volume.number }
+    : { kind: 'chapter', number: nextChapterNumber(volume.chapters), title: '', draft: false, text: '', volume: volume.number };
+  const draftKey = `chapter:${path ?? 'new'}`;
+  const galleryItems = ctx.build.outputs['gallery.json'].items;
+
+  ctx.body.innerHTML = String(html`
+    <nav class="crumbs" aria-label="Навигация"><a href="#/admin/chapters">Главы</a><span aria-hidden="true">/</span><span>${chapter ? chapterHeading(fields) : 'Новая глава'}</span></nav>
+    <div data-draft-slot></div>
+    <form class="adm-form adm-editor" novalidate>
+      <div class="adm-row adm-row-4">
+        ${select({ name: 'volume', label: 'Том', value: fields.volume, options: volumes.map((v) => ({ value: v.number, label: v.title })), attrs: 'data-number' })}
+        ${input({ name: 'number', label: 'Номер', value: fields.number, type: 'number', attrs: 'min="0" step="1" required data-number', hint: 'Порядок в оглавлении и адрес главы' })}
+        ${select({ name: 'kind', label: 'Заголовок', value: fields.kind, options: CHAPTER_KINDS })}
+        ${input({ name: 'title', label: 'Название', value: fields.title, attrs: 'maxlength="120"' })}
+      </div>
+      <p class="adm-hint" data-heading></p>
+      ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
+      <div class="adm-text-tools">
+        <label class="adm-label" for="adm-chapter-text">Текст главы</label>
+        <div class="adm-inline">
+          <select class="field adm-insert" aria-label="Вставить иллюстрацию из галереи" data-insert-figure>
+            <option value="">Вставить иллюстрацию…</option>
+            ${galleryItems.map((item) => html`<option value="${item.id}">${item.title} (${item.id})</option>`)}
+          </select>
+        </div>
+      </div>
+      <div class="adm-split" data-view="text">
+        <div class="adm-split-tabs" role="tablist" aria-label="Режим">
+          <button type="button" role="tab" data-show="text" aria-selected="true">Текст</button>
+          <button type="button" role="tab" data-show="preview" aria-selected="false">Как увидят читатели</button>
+        </div>
+        <textarea class="field adm-textarea adm-text" id="adm-chapter-text" name="text" rows="24" spellcheck="true" lang="ru">${fields.text}</textarea>
+        <div class="adm-preview reader" tabindex="0" role="region" aria-label="Предпросмотр главы"><article class="chapter"><div class="chapter-text" data-preview></div></article></div>
+      </div>
+      <p class="adm-hint" data-stats></p>
+      ${MARKDOWN_HELP}
+      <div class="adm-actions">
+        <button class="btn btn-primary" type="submit">${chapter ? 'Опубликовать правки' : 'Опубликовать главу'}</button>
+        ${chapter ? html`<a class="btn" href="#/read/${volume.number}/${chapter.id}" target="_blank" rel="noopener">Открыть на сайте ↗</a>` : ''}
+        ${chapter ? html`<button class="btn adm-danger" type="button" data-delete>Удалить главу</button>` : ''}
+      </div>
+      <div class="adm-status" role="status" aria-live="polite" hidden></div>
+    </form>`);
+
+  const form = ctx.body.querySelector('form');
+  const area = form.querySelector('[name="text"]');
+  const preview = form.querySelector('[data-preview]');
+  const statsEl = form.querySelector('[data-stats]');
+  const headingEl = form.querySelector('[data-heading]');
+  const panel = form.querySelector('.adm-status');
+  const split = form.querySelector('.adm-split');
+
+  const current = () => {
+    const data = readForm(form);
+    return { ...data, number: data.number, volume: data.volume };
+  };
+  const snapshot = (f) => JSON.stringify([f.volume, f.number, f.kind, f.title, f.draft, f.text]);
+  let saved = snapshot(fields);
+  const dirty = () => snapshot(current()) !== saved;
+
+  let timer = 0;
+  function refreshPreview() {
+    const data = current();
+    headingEl.textContent = `На сайте: ${chapterHeading({ ...data, number: data.number ?? '?' }) || 'без заголовка'}`;
+    statsEl.textContent = wordStats(data.text);
+    preview.innerHTML = renderPreview(ctx, data.text);
+  }
+  refreshPreview();
+  form.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      refreshPreview();
+      if (dirty()) drafts.write(draftKey, current());
+    }, 350);
+  });
+  draftBanner(ctx.body, draftKey, {
+    matches: (d) => snapshot(d) === saved,
+    restore: (d) => {
+      for (const [name, value] of Object.entries(d)) {
+        const el = form.elements.namedItem(name);
+        if (!el) continue;
+        if (el.type === 'checkbox') el.checked = Boolean(value);
+        else el.value = value ?? '';
+      }
+      refreshPreview();
+    },
+  });
+
+  // Текст / предпросмотр — вкладки на телефоне, рядом на широком экране
+  for (const tab of form.querySelectorAll('[data-show]')) {
+    tab.addEventListener('click', () => {
+      split.dataset.view = tab.dataset.show;
+      form.querySelectorAll('[data-show]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    });
+  }
+  form.querySelector('[data-insert-figure]').addEventListener('change', (event) => {
+    if (event.target.value) insertAtCursor(area, `![[${event.target.value}]]`);
+    event.target.value = '';
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = current();
+    const problems = [];
+    if (!Number.isInteger(data.number) || data.number < 0) problems.push('Номер главы — целое число от 0.');
+    if (!data.text.trim()) problems.push('Текст главы пустой.');
+    if (data.kind === 'other' && !data.title.trim()) problems.push('Для своего заголовка заполните поле «Название».');
+    const dir = volumeDir(ctx, data.volume);
+    const targetVolume = book(ctx).volumes.find((v) => v.number === data.volume);
+    const sameSlot = chapter && volume.number === data.volume && Number.parseInt(chapter.id, 10) === data.number;
+    if (!sameSlot && targetVolume?.chapters.some((c) => Number.parseInt(c.id, 10) === data.number)) {
+      problems.push(`В томе «${targetVolume.title}» уже есть глава с номером ${data.number}.`);
+    }
+    if (problems.length) {
+      panel.hidden = false;
+      panel.dataset.kind = 'error';
+      panel.innerHTML = String(html`<ul class="adm-errors">${problems.map((p) => html`<li>${p}</li>`)}</ul>`);
+      return;
+    }
+    const newPath = sameSlot ? path : `content/book/${dir}/${chapterFileName(data.number, data.title || data.kind)}`;
+    const text = composeChapter({ ...data, number: data.number });
+    const heading = chapterHeading(data);
+    const result = await runPublish(ctx, {
+      message: `${chapter ? 'Правка' : 'Новая глава'}: ${heading}`,
+      apply: ({ files }) => {
+        if (path && path !== newPath) files.delete(path);
+        files.set(newPath, text);
+      },
+    }, panel);
+    if (result && !result.unchanged) {
+      saved = snapshot(data);
+      drafts.clear(draftKey);
+      const id = String(data.number);
+      if (!chapter || !sameSlot) ctx.navigate(`#/admin/chapters/${data.volume}/${id}`, { replace: true, flash: panel });
+    }
+  });
+
+  form.querySelector('[data-delete]')?.addEventListener('click', async () => {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Удалить «${chapterHeading(fields)}»? Глава исчезнет с сайта (в истории GitHub она останется).`)) return;
+    const result = await runPublish(ctx, {
+      message: `Удалена глава: ${chapterHeading(fields)}`,
+      apply: ({ files }) => files.delete(path),
+    }, panel);
+    if (result) {
+      saved = snapshot(current());
+      drafts.clear(draftKey);
+      ctx.navigate('#/admin/chapters', { flash: panel });
+    }
+  });
+
+  ctx.onLeave(guardUnsaved(dirty));
+}
+
+/* ---------------- Том ---------------- */
+
+const STATUSES = [
+  { value: 'ongoing', label: 'Пишется' },
+  { value: 'completed', label: 'Завершён' },
+];
+
+function volumeEditor(ctx, numberParam) {
+  const { volumes } = book(ctx);
+  const existing = numberParam && numberParam !== 'new' ? volumes.find((v) => v.number === Number(numberParam)) : null;
+  if (numberParam && numberParam !== 'new' && !existing) {
+    ctx.body.innerHTML = String(html`<p class="adm-empty">Том не найден. <a href="#/admin/chapters">К списку глав</a></p>`);
+    return;
+  }
+  const path = existing ? `content/book/${existing.id}/volume.json` : null;
+  const meta = existing ? JSON.parse(ctx.ws.files.get(path)) : null;
+  const number = existing?.number ?? (volumes.length ? Math.max(...volumes.map((v) => v.number)) + 1 : 1);
+  const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][number] ?? String(number);
+
+  ctx.body.innerHTML = String(html`
+    <nav class="crumbs" aria-label="Навигация"><a href="#/admin/chapters">Главы</a><span aria-hidden="true">/</span><span>${existing ? existing.title : 'Новый том'}</span></nav>
+    <form class="adm-form adm-card" novalidate>
+      <div class="adm-row">
+        ${input({ name: 'title', label: 'Название тома', value: meta?.title ?? `Том ${roman}`, attrs: 'required' })}
+        ${input({ name: 'subtitle', label: 'Подзаголовок', value: meta?.subtitle ?? '' })}
+      </div>
+      ${textarea({ name: 'description', label: 'Описание', value: meta?.description ?? '', rows: 3 })}
+      <div class="adm-row">
+        ${select({ name: 'status', label: 'Статус', value: meta?.status ?? 'ongoing', options: STATUSES })}
+        ${select({ name: 'cover', label: 'Обложка', value: meta?.cover ?? '', options: imageOptions(ctx) })}
+      </div>
+      <p class="adm-hint">Номер тома: ${number}${existing ? '' : ` (папка content/book/vol-${number})`}.</p>
+      <div class="adm-actions"><button class="btn btn-primary" type="submit">${existing ? 'Опубликовать' : 'Создать том'}</button></div>
+      <div class="adm-status" role="status" aria-live="polite" hidden></div>
+    </form>`);
+  const form = ctx.body.querySelector('form');
+  const panel = form.querySelector('.adm-status');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = readForm(form);
+    const next = { ...(meta ?? {}), number, title: data.title.trim() || `Том ${roman}` };
+    for (const key of ['subtitle', 'description', 'cover']) {
+      if (data[key].trim()) next[key] = data[key].trim();
+      else delete next[key];
+    }
+    next.status = data.status;
+    const target = path ?? `content/book/vol-${number}/volume.json`;
+    const result = await runPublish(ctx, {
+      message: `${existing ? 'Правка тома' : 'Новый том'}: ${next.title}`,
+      apply: ({ files }) => files.set(target, toJsonFile(next)),
+    }, panel);
+    if (result && !existing) ctx.navigate('#/admin/chapters', { flash: panel });
+  });
+}

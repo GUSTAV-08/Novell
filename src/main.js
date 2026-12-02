@@ -9,6 +9,8 @@ import { closeLightbox } from './ui/lightbox.js';
 import { registerServiceWorker } from './core/offline.js';
 
 const page = (name) => () => import(`./views/${name}.js`);
+// Авторская админка: скрытый адрес, в меню сайта его нет; код загружается только автору
+const admin = () => import('./admin/admin.js');
 
 const routes = [
   { name: 'home', pattern: '/', load: page('home') },
@@ -24,6 +26,10 @@ const routes = [
   { name: 'gallery', pattern: '/gallery', load: page('gallery') },
   { name: 'gallery-item', pattern: '/gallery/:id', load: page('gallery') },
   { name: 'settings', pattern: '/settings', load: page('settings') },
+  { name: 'admin', pattern: '/admin', load: admin },
+  { name: 'admin-section', pattern: '/admin/:section', load: admin },
+  { name: 'admin-item', pattern: '/admin/:section/:a', load: admin },
+  { name: 'admin-subitem', pattern: '/admin/:section/:a/:b', load: admin },
 ];
 
 const outlet = document.getElementById('view');

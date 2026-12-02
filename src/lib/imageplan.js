@@ -13,6 +13,15 @@ const PROFILES = {
   default: { widths: [400, 800, 1400], quality: 78 },
 };
 
+/** Увеличить, если поменялись параметры кодирования — npm run images пересоберёт все картинки. */
+export const PIPELINE_VERSION = 3;
+
+/**
+ * Добавка к байтам оригинала для отпечатка картинки (fp в data/images.json): одинакова
+ * в npm run images и в админке, поэтому загруженный через браузер арт не перекодируется повторно.
+ */
+export const fingerprintSalt = (profile, crop) => JSON.stringify({ crop: crop ?? null, profile, v: PIPELINE_VERSION });
+
 /** Карточка превью для соцсетей: 1200×630, JPEG (WebP понимают не все соцсети). */
 export const SOCIAL_CARD = { width: 1200, height: 630, quality: 82, dir: 'assets/og/' };
 

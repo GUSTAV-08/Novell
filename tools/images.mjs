@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { planWidths, imageIdFromPath, profileFor, socialCardPlan, SOCIAL_CARD } from '../src/lib/imageplan.js';
+import { planWidths, imageIdFromPath, profileFor, socialCardPlan, SOCIAL_CARD, fingerprintSalt } from '../src/lib/imageplan.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ART = path.join(ROOT, 'art');
@@ -21,7 +21,6 @@ const OUT = path.join(ROOT, 'assets/img');
 const OG_OUT = path.join(ROOT, SOCIAL_CARD.dir);
 const MANIFEST = path.join(ROOT, 'data/images.json');
 const DERIVED = path.join(ART, '_derived.json');
-const PIPELINE_VERSION = 3; // увеличить, если поменялись параметры кодирования — всё пересоберётся
 
 let sharp;
 try {
@@ -58,7 +57,7 @@ function collectSources() {
       else sources.set(id, { id, rel: spec.from, file, crop: spec.crop });
     }
   }
-  return { sources: [...sources.values()].sort((a, b) => a.id.localeCompare(b.id)), errors };
+  return { sources: [...sources.values()].sort((a, b) => a.id.localeCompare(b.id, 'en')), errors };
 }
 
 function pipelineFor(source) {
@@ -124,7 +123,7 @@ for (const source of sources) {
   const profile = profileFor(source.id);
   const fingerprint = sha1(Buffer.concat([
     fs.readFileSync(source.file),
-    Buffer.from(JSON.stringify({ crop: source.crop ?? null, profile, v: PIPELINE_VERSION })),
+    Buffer.from(fingerprintSalt(profile, source.crop)),
   ]));
   const old = previous[source.id];
   const outputsExist = old?.widths?.every((w) => fs.existsSync(path.join(OUT, `${source.id}-${w}.webp`)));

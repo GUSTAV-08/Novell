@@ -97,3 +97,40 @@ export function parseFrontMatter(text) {
   const body = afterFence === -1 ? '' : normalized.slice(afterFence + 1);
   return { data: parseYamlSubset(normalized.slice(4, end)), body };
 }
+
+/* ---------------- Запись (для админки) ---------------- */
+
+const PLAIN = /^[\p{L}\p{N}][\p{L}\p{N} .,'’\-–—()!?«»…]*$/u;
+const LOOKS_SPECIAL = /^(-?\d+(\.\d+)?|true|false|null|~)$/;
+
+/** Значение в том виде, который parseFrontMatter прочитает обратно без потерь. */
+function formatScalar(value, forceQuotes = false) {
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  // Экранирования в подмножестве YAML нет: прямые двойные кавычки внутри текста становятся «ёлочками»
+  const text = String(value).replace(/"([^"]*)"/g, '«$1»').replace(/"/g, '«');
+  if (!forceQuotes && PLAIN.test(text) && !LOOKS_SPECIAL.test(text) && !text.endsWith(' ')) return text;
+  return `"${text}"`;
+}
+
+const isEmpty = (value) => value === undefined || value === null || value === ''
+  || (Array.isArray(value) && value.length === 0);
+
+/**
+ * Обратная операция к parseFrontMatter: шапка из простых значений и однострочных списков.
+ * Пустые значения не записываются. Без данных — только текст.
+ * quote — ключи, значения которых всегда берутся в кавычки (как принято в файлах проекта).
+ */
+export function stringifyFrontMatter(data, body = '', { quote = [] } = {}) {
+  const lines = [];
+  for (const [key, value] of Object.entries(data ?? {})) {
+    if (isEmpty(value)) continue;
+    const force = quote.includes(key);
+    if (Array.isArray(value)) {
+      const items = value.filter((item) => !isEmpty(item)).map((item) => formatScalar(item, force));
+      if (items.length) lines.push(`${key}: [${items.join(', ')}]`);
+    } else {
+      lines.push(`${key}: ${formatScalar(value, force)}`);
+    }
+  }
+  return lines.length ? `---\n${lines.join('\n')}\n---\n${body}` : body;
+}

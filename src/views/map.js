@@ -4,7 +4,7 @@
  * Поддерживает растровые слои (image) и векторные (svg) — для будущей перерисовки карты.
  */
 import { getJSON } from '../core/data.js';
-import { html, raw, loadStyle, setTitle } from '../core/dom.js';
+import { html, loadStyle, setTitle } from '../core/dom.js';
 import { loadImageManifest, imageInfo, imageAttrs, isLite, IMAGE_ROOT } from '../core/images.js';
 import { fitView, clampView, zoomAt, centerOf, viewAtCenter } from '../lib/viewport.js';
 import { escapeHtml } from '../lib/markdown.js';

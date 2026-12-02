@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadWorkspace, publish, ValidationError, manifestText } from '../src/admin/workspace.js';
+import { composeChapter, gitBlobSha } from '../src/admin/authoring.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function walk(rel) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) return [];
+  if (fs.statSync(abs).isFile()) return [rel];
+  return fs.readdirSync(abs).flatMap((name) => walk(`${rel}/${name}`));
+}
+
+/** GitHub в памяти: настоящее содержимое репозитория, коммиты только «вперёд». */
+async function fakeRepo() {
+  const blobs = new Map();
+  const files = new Map();
+  for (const rel of ['content', 'data', 's', 'sitemap.xml'].flatMap(walk)) {
+    const bytes = new Uint8Array(fs.readFileSync(path.join(ROOT, rel)));
+    const sha = await gitBlobSha(bytes);
+    blobs.set(sha, bytes);
+    files.set(rel, sha);
+  }
+  let state = { commit: 'c0', tree: 't0', files };
+  let counter = 0;
+  const repo = {
+    commits: [],
+    blobRequests: 0,
+    async head() { return { commit: state.commit, tree: state.tree }; },
+    async tree() { return new Map([...state.files].map(([p, sha]) => [p, { sha, size: blobs.get(sha).length, mode: '100644' }])); },
+    async blob(sha) { repo.blobRequests += 1; return blobs.get(sha); },
+    async createBlob(bytes) {
+      const sha = await gitBlobSha(bytes);
+      blobs.set(sha, bytes);
+      return sha;
+    },
+    async commit({ base, entries, message }) {
+      if (base.commit !== state.commit) throw Object.assign(new Error('Update is not a fast forward'), { status: 422 });
+      const next = new Map(state.files);
+      for (const entry of entries) {
+        if (entry.sha === null) next.delete(entry.path);
+        else if (entry.content !== undefined) next.set(entry.path, await repo.createBlob(encoder.encode(entry.content)));
+        else next.set(entry.path, entry.sha);
+      }
+      counter += 1;
+      state = { commit: `c${counter}`, tree: `t${counter}`, files: next };
+      repo.commits.push({ message, entries });
+      return { commit: state.commit, tree: state.tree, url: `https://example/commit/c${counter}` };
+    },
+    read(rel) { return state.files.has(rel) ? decoder.decode(blobs.get(state.files.get(rel))) : undefined; },
+  };
+  return repo;
+}
+
+const memoryCache = () => {
+  const map = new Map();
+  return { get: async (sha) => map.get(sha), put: async (sha, text) => { map.set(sha, text); } };
+};
+
+const CHAPTER = 'content/book/vol-1/073-novaya-glava.md';
+const addChapter = ({ files }) => {
+  files.set(CHAPTER, composeChapter({ kind: 'chapter', number: 73, title: 'Новая глава', text: 'Снег падал на крыши лагеря.' }));
+};
+
+test('пересборка в «браузере» совпадает с npm run build: без правок коммит не нужен', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  assert.ok(ws.files.has('content/book/vol-1/001-posledniy-kadr.md'));
+  assert.ok(!ws.files.has('data/book.json'), 'сгенерированные файлы не загружаются');
+  const result = await publish(ws, repo, { message: 'ничего', apply: () => {} });
+  assert.equal(result.unchanged, true);
+  assert.equal(repo.commits.length, 0);
+});
+
+test('новая глава: один коммит с файлом главы, индексами, превью и sitemap', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  const result = await publish(ws, repo, { message: 'Глава 73', apply: addChapter });
+  assert.equal(repo.commits.length, 1);
+  const paths = result.paths.sort();
+  for (const expected of [CHAPTER, 'data/book.json', 'data/build.json', 'data/search.json', 's/read/1/73.html', 'sitemap.xml']) {
+    assert.ok(paths.includes(expected), `в коммите есть ${expected}`);
+  }
+  assert.ok(!paths.includes('data/characters.json'), 'неизменённые индексы не трогаются');
+  assert.ok(!paths.includes('data/images.json'));
+  const book = JSON.parse(repo.read('data/book.json'));
+  assert.equal(book.volumes[0].chapters.at(-1).title, 'Новая глава');
+  // рабочая копия обновилась: повторная публикация без правок ничего не меняет
+  assert.equal((await publish(ws, repo, { message: 'ещё раз', apply: addChapter })).unchanged, true);
+});
+
+test('удаление главы убирает и её страницу-превью', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  await publish(ws, repo, { message: 'Удалить главу 72', apply: ({ files }) => files.delete('content/book/vol-1/072-varvarskaya-shkola.md') });
+  assert.equal(repo.read('content/book/vol-1/072-varvarskaya-shkola.md'), undefined);
+  assert.equal(repo.read('s/read/1/72.html'), undefined);
+  assert.ok(!repo.read('sitemap.xml').includes('s/read/1/72.html'));
+});
+
+test('если ветка ушла вперёд, публикация повторяется на свежих данных и ничего не теряет', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  // правка «с другого устройства» после загрузки админки
+  const wolf = 'content/codex/bestiary/lyutovolk.md';
+  const edited = repo.read(wolf).replace('Огромный хищный волк', 'Громадный хищный волк');
+  await repo.commit({ base: await repo.head(), entries: [{ path: wolf, content: edited }], message: 'другое устройство' });
+  const statuses = [];
+  await publish(ws, repo, { message: 'Глава 73', apply: addChapter }, { onStatus: (s) => statuses.push(s) });
+  assert.equal(repo.commits.length, 2);
+  assert.equal(repo.read(wolf), edited, 'чужая правка сохранилась');
+  assert.ok(repo.read(CHAPTER));
+  assert.ok(JSON.parse(repo.read('data/codex.json')).articles.find((a) => a.id === 'lyutovolk').excerpt.startsWith('Громадный'), 'индексы учитывают обе правки');
+  assert.ok(statuses.some((s) => s.includes('изменился')));
+});
+
+test('ошибка в данных останавливает публикацию, ничего не отправляется', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  await assert.rejects(
+    publish(ws, repo, { message: 'битый', apply: ({ files }) => files.set('content/characters/kaern.json', '{ "id": "kaern" ') }),
+    (error) => error instanceof ValidationError && error.errors.some((e) => e.includes('kaern.json')),
+  );
+  assert.equal(repo.commits.length, 0);
+});
+
+test('новая картинка: файлы-варианты, манифест и новая версия сборки в одном коммите', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  const bytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+  const result = await publish(ws, repo, {
+    message: 'Новый арт',
+    uploads: [{ path: 'assets/img/scenes/test-art-400.webp', bytes }],
+    apply: ({ manifest }) => {
+      manifest.images['scenes/test-art'] = { w: 400, h: 300, widths: [400], color: '#111111', fp: 'abc' };
+    },
+  });
+  assert.ok(result.paths.includes('assets/img/scenes/test-art-400.webp'));
+  assert.ok(result.paths.includes('data/images.json'));
+  assert.ok(result.paths.includes('data/build.json'), 'версия сборки меняется вместе с манифестом');
+  assert.ok(JSON.parse(repo.read('data/images.json')).images['scenes/test-art']);
+  assert.equal(repo.read('data/images.json'), manifestText(JSON.parse(repo.read('data/images.json'))), 'формат как у npm run images');
+});
+
+test('повторный вход берёт неизменённые файлы из кэша', async () => {
+  const repo = await fakeRepo();
+  const cache = memoryCache();
+  await loadWorkspace(repo, { cache });
+  const first = repo.blobRequests;
+  await loadWorkspace(repo, { cache });
+  assert.equal(repo.blobRequests, first);
+});

@@ -13,7 +13,8 @@ export class DataError extends Error {
 let versionPromise = null;
 const cache = new Map();
 
-function buildVersion() {
+/** Версия сборки контента (data/build.json); без сети — 'dev'. */
+export function buildVersion() {
   versionPromise ??= fetch('data/build.json', { cache: 'no-cache' })
     .then((response) => (response.ok ? response.json() : null))
     .then((info) => info?.version ?? 'dev')
@@ -26,7 +27,10 @@ async function request(url, parse) {
   try {
     response = await fetch(url);
   } catch (error) {
-    throw new DataError('Нет связи с сервером. Проверьте подключение к интернету и обновите страницу.', { cause: error });
+    const message = navigator.onLine === false
+      ? 'Вы не в сети, а эта страница ещё не сохранена на устройстве. Откройте её, когда появится интернет, — дальше она будет доступна и без сети. Всю книгу можно сохранить заранее: Настройки → «Чтение без интернета».'
+      : 'Нет связи с сервером. Проверьте подключение к интернету и обновите страницу.';
+    throw new DataError(message, { cause: error });
   }
   if (!response.ok) throw new DataError(`Файл ${url.split('?')[0]} не загрузился (ошибка ${response.status}).`);
   return parse(response);

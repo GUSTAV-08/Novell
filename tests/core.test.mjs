@@ -116,3 +116,10 @@ test('imageAttrs: ограничение ширины для экономии т
 test('imageAttrs: неизвестная картинка — null', () => {
   assert.equal(imageAttrs(MANIFEST, 'nope'), null);
 });
+
+test('imageAttrs: отпечаток картинки в адресе — заменённый арт не застревает в кэше', () => {
+  const manifest = { 'scenes/x': { w: 800, h: 600, widths: [400, 800], color: '#000', fp: 'ab12cd34ef' } };
+  const attrs = imageAttrs(manifest, 'scenes/x');
+  assert.equal(attrs.src, 'assets/img/scenes/x-400.webp?v=ab12cd34ef');
+  assert.equal(attrs.srcset, 'assets/img/scenes/x-400.webp?v=ab12cd34ef 400w, assets/img/scenes/x-800.webp?v=ab12cd34ef 800w');
+});

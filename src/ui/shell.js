@@ -5,6 +5,8 @@ import { getJSON } from '../core/data.js';
 import { html, raw, $, $$ } from '../core/dom.js';
 import { searchDocs } from '../lib/search.js';
 import { emblem } from './icons.js';
+import { initToasts, toast } from './toast.js';
+import { initShare } from './share.js';
 
 const SECTION_OF_ROUTE = {
   toc: 'read',
@@ -25,7 +27,7 @@ const KIND_LABEL = { character: 'Персонаж', codex: 'Кодекс', chapt
 
 export function setActiveRoute(routeName) {
   const section = SECTION_OF_ROUTE[routeName] ?? null;
-  document.body.dataset.route = routeName;
+  document.documentElement.dataset.route = routeName; // на <html>: так его можно выставить ещё до отрисовки (index.html)
   for (const link of $$('[data-section]')) {
     if (link.dataset.section === section) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -53,9 +55,9 @@ function initSearch() {
   const dialog = $('#search-dialog');
   const input = $('#search-input');
   const results = $('#search-results');
+  const status = $('#search-status');
   if (!dialog || !input || !results) return;
   let docs = null;
-  let selected = -1;
 
   async function ensureDocs() {
     if (docs) return docs;
@@ -70,20 +72,20 @@ function initSearch() {
 
   function renderResults() {
     const query = input.value.trim();
-    selected = -1;
-    input.removeAttribute('aria-activedescendant');
     if (!query) {
       results.innerHTML = '<li class="search-empty">Начните вводить: имя героя, место, существо или название главы.</li>';
+      status.textContent = '';
       return;
     }
     const found = searchDocs(docs ?? [], query, { limit: 30 });
+    status.textContent = found.length ? `Найдено: ${found.length}` : 'Ничего не найдено';
     if (!found.length) {
       results.innerHTML = String(html`<li class="search-empty">По запросу «${query}» ничего не найдено. Попробуйте другое слово или начало слова.</li>`);
       return;
     }
-    results.innerHTML = String(html`${found.map((doc, i) => html`
-      <li role="option" id="search-option-${i}">
-        <a href="${doc.href}" data-index="${i}">
+    results.innerHTML = String(html`${found.map((doc) => html`
+      <li>
+        <a href="${doc.href}" class="search-result">
           <span class="result-title">${doc.title}</span>
           <span class="result-kind">${KIND_LABEL[doc.type] ?? ''}</span>
           <span class="result-sub">${doc.sub}</span>
@@ -91,13 +93,14 @@ function initSearch() {
       </li>`)}`);
   }
 
-  function select(index) {
-    const links = $$('a[data-index]', results);
+  // Стрелки: из поля — к первому результату, между результатами, с первого — обратно в поле
+  function moveFocus(delta) {
+    const links = $$('.search-result', results);
     if (!links.length) return;
-    selected = (index + links.length) % links.length;
-    links.forEach((link, i) => link.setAttribute('aria-selected', String(i === selected)));
-    input.setAttribute('aria-activedescendant', `search-option-${selected}`);
-    links[selected].scrollIntoView({ block: 'nearest' });
+    const index = links.indexOf(document.activeElement);
+    const next = index + delta;
+    if (next < 0) input.focus();
+    else links[Math.min(next, links.length - 1)].focus();
   }
 
   async function open() {
@@ -109,18 +112,18 @@ function initSearch() {
   }
 
   input.addEventListener('input', renderResults);
-  input.addEventListener('keydown', (event) => {
+  dialog.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      select(selected + 1);
+      moveFocus(1);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      select(selected - 1);
-    } else if (event.key === 'Enter') {
-      const link = $$('a[data-index]', results)[Math.max(0, selected)];
-      if (link) {
+      moveFocus(-1);
+    } else if (event.key === 'Enter' && document.activeElement === input) {
+      const first = $('.search-result', results);
+      if (first) {
         event.preventDefault();
-        link.click();
+        first.click();
       }
     }
   });
@@ -165,9 +168,18 @@ function initSpoilers() {
   });
 }
 
+/** Связь пропала или вернулась — коротко сообщаем, что сохранённое по-прежнему читается. */
+function initConnectionNotices() {
+  window.addEventListener('offline', () => toast('Нет подключения к интернету. Открытые раньше главы и страницы доступны без сети.'));
+  window.addEventListener('online', () => toast('Связь восстановлена.'));
+}
+
 export function initShell() {
+  initToasts();
   initSearch();
   initSpoilers();
+  initShare();
+  initConnectionNotices();
   // «Перейти к содержанию» не меняет адрес (иначе hash-маршрутизатор принял бы его за страницу)
   $('.skip-link')?.addEventListener('click', (event) => {
     event.preventDefault();

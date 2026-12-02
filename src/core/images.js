@@ -13,7 +13,8 @@ export function imageAttrs(manifest, id, { maxWidth = Infinity } = {}) {
   const entry = manifest?.[id];
   if (!entry) return null;
   const widths = entry.widths.filter((w, i) => i === 0 || w <= maxWidth);
-  const url = (w) => `${IMAGE_ROOT}${id}-${w}.webp`;
+  // ?v=отпечаток: заменённая картинка с тем же id получает новый адрес (кэш браузера и офлайн-копия)
+  const url = (w) => `${IMAGE_ROOT}${id}-${w}.webp${entry.fp ? `?v=${entry.fp}` : ''}`;
   return {
     src: url(widths[0]),
     srcset: widths.map((w) => `${url(w)} ${w}w`).join(', '),

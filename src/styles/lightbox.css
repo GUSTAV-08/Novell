@@ -1,5 +1,6 @@
 .lightbox {
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -29,6 +30,7 @@
   width: auto;
   height: auto;
   max-width: 100%;
+  max-height: calc(100vh - 9rem);
   max-height: calc(100dvh - 9rem);
   align-self: center;
   object-fit: contain;
@@ -121,4 +123,13 @@
   .lightbox-figure {
     padding-bottom: 4.5rem;
   }
+}
+
+.lightbox-share {
+  top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+  right: calc(var(--space-2) + 3.25rem);
+}
+
+.lightbox-share[hidden] {
+  display: none;
 }

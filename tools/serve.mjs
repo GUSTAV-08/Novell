@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 8080;
+// BASE=/Novell/ — отдавать сайт из подпапки, как на GitHub Pages (https://<user>.github.io/Novell/)
+const BASE = (process.env.BASE || '/').replace(/\/?$/, '/');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -30,6 +32,11 @@ const TYPES = {
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (!url.pathname.startsWith(BASE)) {
+    res.writeHead(url.pathname === BASE.slice(0, -1) ? 301 : 404, { location: BASE }).end();
+    return;
+  }
+  url.pathname = '/' + url.pathname.slice(BASE.length);
   let file = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname)));
   if (!file.startsWith(ROOT)) {
     res.writeHead(403).end();
@@ -44,4 +51,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(data);
   });
-}).listen(PORT, () => console.log(`Сайт: http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`Сайт: http://localhost:${PORT}${BASE}`));

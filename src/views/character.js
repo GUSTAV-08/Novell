@@ -10,7 +10,7 @@ import { createLinkResolver } from '../lib/links.js';
 import {
   labeledRows, STAT_LABELS, APPEARANCE_LABELS, COMBAT_LABELS, powerRows, relationCards,
 } from '../lib/characters.js';
-import { emblem } from '../ui/icons.js';
+import { emblem, icons } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
 
 function notFound(root, id) {
@@ -160,6 +160,7 @@ export async function mount(root, { params }) {
           ${c.role ? html`<p class="profile-role">${c.role}</p>` : ''}
           <h1 tabindex="-1">${c.name}</h1>
           ${otherNames.length ? html`<p class="profile-aka">Также: ${otherNames.join(', ')}</p>` : ''}
+          <p class="share-row"><button class="share-button" type="button" data-share>${raw(icons.share)}<span>Поделиться</span></button></p>
           ${c.quote ? html`<blockquote class="profile-quote"><p>${quote(c.quote)}</p></blockquote>` : ''}
           ${c.teaser && !c.summary ? html`<p class="profile-teaser">${rich(c.teaser)}</p>` : ''}
           ${definitionList(stats, rich, 'facts profile-stats')}

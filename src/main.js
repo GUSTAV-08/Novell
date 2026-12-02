@@ -5,8 +5,12 @@
 import { createRouter } from './core/router.js';
 import { initShell, setActiveRoute, renderError } from './ui/shell.js';
 import { startMode, setScene, sceneFor } from './ui/mode.js';
+import { closeLightbox } from './ui/lightbox.js';
+import { registerServiceWorker } from './core/offline.js';
 
 const page = (name) => () => import(`./views/${name}.js`);
+// Авторская админка: скрытый адрес, в меню сайта его нет; код загружается только автору
+const admin = () => import('./admin/admin.js');
 
 const routes = [
   { name: 'home', pattern: '/', load: page('home') },
@@ -22,6 +26,10 @@ const routes = [
   { name: 'gallery', pattern: '/gallery', load: page('gallery') },
   { name: 'gallery-item', pattern: '/gallery/:id', load: page('gallery') },
   { name: 'settings', pattern: '/settings', load: page('settings') },
+  { name: 'admin', pattern: '/admin', load: admin },
+  { name: 'admin-section', pattern: '/admin/:section', load: admin },
+  { name: 'admin-item', pattern: '/admin/:section/:a', load: admin },
+  { name: 'admin-subitem', pattern: '/admin/:section/:a/:b', load: admin },
 ];
 
 const outlet = document.getElementById('view');
@@ -33,6 +41,10 @@ const router = createRouter({
   notFound: { name: 'not-found', load: page('not-found') },
   outlet,
   onNavigate(info) {
+    // «Назад» или переход по ссылке закрывают окна поверх страницы (галерея управляет своим сама)
+    if (!info.name.startsWith('gallery')) closeLightbox();
+    const search = document.getElementById('search-dialog');
+    if (search?.open) search.close();
     setActiveRoute(info.name);
     setScene(sceneFor(info.name));
   },
@@ -44,3 +56,4 @@ const router = createRouter({
 
 router.start();
 startMode();
+registerServiceWorker();

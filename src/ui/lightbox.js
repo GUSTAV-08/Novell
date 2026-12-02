@@ -34,6 +34,7 @@ function show(index) {
   const many = items.length > 1;
   dialog.classList.toggle('is-sequence', many);
   dialog.querySelector('.lightbox-counter').textContent = many ? `${session.index + 1} из ${items.length}` : '';
+  dialog.querySelector('.lightbox-share').hidden = !session.shareable;
   // Соседние картинки — заранее, чтобы листание было мгновенным
   if (many) {
     [session.index + 1, session.index - 1].forEach((i) => {
@@ -59,6 +60,7 @@ function ensureDialog() {
     <p class="lightbox-counter" aria-live="polite"></p>
     <button class="icon-button lightbox-nav lightbox-prev" type="button" aria-label="Предыдущая">${icons.back}</button>
     <button class="icon-button lightbox-nav lightbox-next" type="button" aria-label="Следующая">${icons.forward}</button>
+    <button class="icon-button lightbox-share" type="button" data-share aria-label="Поделиться артом" hidden>${icons.share}</button>
     <button class="icon-button lightbox-close" type="button" aria-label="Закрыть">${icons.close}</button>`;
   dialog.querySelector('.lightbox-close').addEventListener('click', () => dialog.close());
   dialog.querySelector('.lightbox-prev').addEventListener('click', () => step(-1));
@@ -97,13 +99,14 @@ function ensureDialog() {
 /**
  * @param {{ image: string, title?: string, label?: string, links?: {href: string, text: string}[] }[]} items
  * @param {number} index
- * @param {{ onChange?: Function, onClose?: Function }} [handlers]
+ * @param {{ onChange?: Function, onClose?: Function, shareable?: boolean }} [handlers] — shareable: у каждой
+ *   картинки свой адрес (#/gallery/<id>), и её можно отправить ссылкой
  */
-export async function openSequence(items, index = 0, { onChange, onClose } = {}) {
+export async function openSequence(items, index = 0, { onChange, onClose, shareable = false } = {}) {
   if (!items.length) return;
   await loadStyle('src/styles/lightbox.css');
   ensureDialog();
-  session = { items, index, onChange, onClose };
+  session = { items, index, onChange, onClose, shareable };
   show(index);
   if (!dialog.open) dialog.showModal();
 }

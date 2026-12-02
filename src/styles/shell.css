@@ -107,12 +107,13 @@
 }
 
 /* На странице главы шапку сайта заменяет панель читалки */
-body[data-route='chapter'] .app-header {
+:root[data-route='chapter'] .app-header {
   display: none;
 }
 
 /* ---------- Область страниц ---------- */
 .view {
+  min-height: calc(100vh - var(--header-h));
   min-height: calc(100dvh - var(--header-h));
   padding-bottom: var(--space-7);
 }
@@ -237,7 +238,7 @@ body[data-route='chapter'] .app-header {
   }
 
   /* В читалке нижняя панель уступает место тексту */
-  body[data-route='chapter'] .tabbar {
+  :root[data-route='chapter'] .tabbar {
     display: none;
   }
 }
@@ -320,7 +321,7 @@ body[data-route='chapter'] .app-header {
 }
 
 .search-results a:hover,
-.search-results a[aria-selected='true'] {
+.search-results a:focus-visible {
   background: var(--surface-raised);
 }
 

@@ -32,7 +32,9 @@ export function deployStatus({ deploy, headSha, headTime, now, onSite, timeZone 
     return {
       kind: 'branch',
       text: 'Сайт пока выкладывается напрямую из ветки — расписание глав и арты из Safari сами не выйдут. '
-        + 'Включите выкладку через GitHub Actions: на GitHub откройте Settings → Pages → Build and deployment → Source и выберите «GitHub Actions».',
+        + 'Включите выкладку через GitHub Actions: на GitHub откройте Settings → Pages → Build and deployment → Source и выберите «GitHub Actions». '
+        // Выкладка из ветки уже числится за текущим коммитом — запуск по расписанию решит, что сайт выложен
+        + 'Уже переключили? Запустите первую выкладку: Actions → «Сайт» → Run workflow (или опубликуйте любую правку).',
     };
   }
   if (!deploy || typeof deploy.sha !== 'string') {

@@ -51,7 +51,7 @@ export function mountDeployCard(ctx) {
   const state = ctx.body.querySelector('[data-deploy-state]');
   if (!state) return;
   const links = {
-    branch: html` <a href="${ctx.client.webUrl}/settings/pages" target="_blank" rel="noopener">Настройки Pages ↗</a>`,
+    branch: html` <a href="${ctx.client.webUrl}/settings/pages" target="_blank" rel="noopener">Настройки Pages ↗</a> · <a href="${ctx.client.webUrl}/actions/workflows/site.yml" target="_blank" rel="noopener">Запустить выкладку ↗</a>`,
     behind: html` <a href="${ctx.client.webUrl}/actions" target="_blank" rel="noopener">Вкладка Actions ↗</a>`,
     actions: html` <a href="${ctx.client.webUrl}/actions" target="_blank" rel="noopener">История запусков ↗</a>`,
   };

@@ -211,3 +211,21 @@ test('старое имя поля published тоже понимает расп�
   const r = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 11, 12) });
   assert.equal(r.outputs['book.json'].next?.id, '2');
 });
+
+test('арт ждёт обработки на сервере (оригинал в art/, в манифесте нет) — понятное предупреждение, не ошибка', () => {
+  const items = [
+    { id: 'art', title: 'Арт', kind: 'scene', image: 'scenes/art' },
+    { id: 'snow', title: 'Снег', kind: 'scene', image: 'scenes/snow' },
+    { id: 'frost', title: 'Иней', kind: 'scene', image: 'scenes/frost' },
+    { id: 'lost', title: 'Пропажа', kind: 'scene', image: 'scenes/lost' },
+  ];
+  const originals = new Set(['art/scenes/snow.jpg', 'art/scenes/frost.PNG']);
+  const r = buildIndexes(fixture({ 'content/gallery/gallery.json': JSON.stringify({ items }) }), { imageManifest: IMAGES, exists: (p) => originals.has(p) });
+  assert.deepEqual(r.errors, []);
+  for (const id of ['scenes/snow', 'scenes/frost']) {
+    const warning = r.warnings.find((w) => w.includes(`«${id}»`));
+    assert.match(warning, /ещё не обработано — лёгкие версии сделает автосборка на GitHub/, id);
+  }
+  assert.match(r.warnings.find((w) => w.includes('«scenes/lost»')), /не найдено \(нет в art\//);
+  assert.deepEqual(r.outputs['gallery.json'].items.map((i) => i.id), ['art', 'snow', 'frost', 'lost']);
+});

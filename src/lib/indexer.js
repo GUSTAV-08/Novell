@@ -105,9 +105,15 @@ function checkUnlockFields(ctx, value, where) {
   }
 }
 
+const ART_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'tif', 'tiff'].flatMap((ext) => [ext, ext.toUpperCase()]);
+
 function checkImage(ctx, id, where) {
-  if (!id || !ctx.imageIds) return;
-  if (!ctx.imageIds.has(id)) ctx.warnings.push(`${where}: изображение «${id}» не найдено (нет в art/ или не запущен «npm run images»)`);
+  if (!id || !ctx.imageIds || ctx.imageIds.has(id)) return;
+  // Оригинал уже в art/ (например, загружен из Safari), а лёгких версий ещё нет — их сделает автосборка
+  const waiting = ART_EXTENSIONS.some((ext) => ctx.exists(`art/${id}.${ext}`));
+  ctx.warnings.push(waiting
+    ? `${where}: изображение «${id}» ещё не обработано — лёгкие версии сделает автосборка на GitHub (или запустите «npm run images»)`
+    : `${where}: изображение «${id}» не найдено (нет в art/ или не запущен «npm run images»)`);
 }
 
 /* ------------------------------------------------------------------ */

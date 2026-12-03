@@ -2,17 +2,23 @@
  * Админка → Галерея: загрузка нового арта прямо из браузера, привязка к главе и персонажам,
  * замена картинки и удаление. Картинка готовится здесь же (WebP нескольких ширин, превью,
  * карточка для соцсетей) и уходит одним коммитом вместе с обновлёнными индексами.
+ * Safari не умеет кодировать WebP: оттуда уходит только оригинал, остальное делает автосборка на GitHub.
  */
 import { html, raw } from '../core/dom.js';
 import { slugify } from '../lib/slug.js';
 import { KIND_LABELS } from '../lib/gallery.js';
 import { cleanObject, toJsonFile, uniqueId } from './authoring.js';
-import { prepareArt, imageFiles, extensionOf, ART_FOLDERS, MAX_UPLOAD, webpSupported } from './imaging.js';
+import {
+  prepareArt, imageFiles, deferredRemovals, takenImageIds, extensionOf, ART_FOLDERS, MAX_UPLOAD, webpSupported,
+} from './imaging.js';
 import { input, select, readForm, thumb, runPublish, guardUnsaved } from './ui.js';
 
 const GALLERY_PATH = 'content/gallery/gallery.json';
 
 const readGallery = (files) => JSON.parse(files.get(GALLERY_PATH) ?? '{"items":[]}');
+const SERVER_NOTE = 'Сайт подготовит её за 2–3 минуты';
+/** Оригинал загружен, а лёгких версий ещё нет — их делает автосборка на GitHub. */
+const pending = (ctx, imageId) => Boolean(imageId) && !ctx.ws.imageManifest.images?.[imageId];
 
 export function render(ctx, { a }) {
   if (!a) return list(ctx);
@@ -30,7 +36,7 @@ function list(ctx) {
         <li><a class="adm-card adm-art" href="#/admin/gallery/${item.id}">
           ${item.image ? raw(thumb(ctx, item.image, { width: 400, alt: '' })) : html`<span class="adm-thumb adm-thumb-missing" aria-hidden="true"></span>`}
           <span class="adm-person-name">${item.title}</span>
-          <span class="adm-list-meta">${item.planned ? 'Заготовка — нет картинки' : KIND_LABELS[item.kind] ?? item.kind ?? ''}</span>
+          <span class="adm-list-meta">${item.planned ? 'Заготовка — нет картинки' : pending(ctx, item.image) ? 'Обрабатывается на сервере' : KIND_LABELS[item.kind] ?? item.kind ?? ''}</span>
         </a></li>`)}
     </ul>`);
 }
@@ -76,11 +82,12 @@ function editor(ctx, id) {
     <form class="adm-form adm-card adm-art-form" novalidate>
       <div class="adm-art-image">
         <div class="adm-art-preview" data-preview>${item?.image ? raw(thumb(ctx, item.image, { width: 800, alt: item.title })) : html`<span class="adm-thumb adm-thumb-missing" aria-hidden="true"></span>`}</div>
+        ${pending(ctx, item?.image) ? html`<p class="adm-hint">Картинка обрабатывается на сервере: лёгкие версии появятся через 2–3 минуты после публикации.</p>` : ''}
         <div class="adm-field">
           <label class="adm-label" for="adm-art-file">${item?.image ? 'Заменить картинку' : 'Картинка'}</label>
           <input class="field adm-file" id="adm-art-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" ${needsFile && !item ? 'required' : ''}>
           <p class="adm-hint">JPG, PNG или WebP до ${MAX_UPLOAD / 1048576} МБ. Сайт сам сделает лёгкие версии для телефонов и карточку для соцсетей.</p>
-          <p class="adm-warn" data-webp hidden>Этот браузер не умеет сохранять WebP (так ведёт себя Safari) — загрузите арт из Chrome, Edge или Firefox.</p>
+          <p class="adm-hint" data-webp hidden>Этот браузер не умеет сохранять WebP (так ведёт себя Safari): картинку подготовит сервер после публикации — это 2–3 минуты.</p>
         </div>
         ${item ? '' : select({ name: 'folder', label: 'Папка', value: 'scenes', options: ART_FOLDERS })}
       </div>
@@ -159,7 +166,7 @@ function editor(ctx, id) {
     let prepared = null;
     let imageId = item?.image ?? null;
     if (file) {
-      if (!imageId) imageId = uniqueId(`${data.folder || 'scenes'}/${itemId}`, new Set(Object.keys(ctx.ws.imageManifest.images ?? {})));
+      if (!imageId) imageId = uniqueId(`${data.folder || 'scenes'}/${itemId}`, takenImageIds(ctx.ws.imageManifest, ctx.ws.tree.keys()));
       panel.hidden = false;
       panel.dataset.kind = 'busy';
       try {
@@ -182,13 +189,18 @@ function editor(ctx, id) {
       characters: characterIds.length ? characterIds : undefined,
     };
     const newPaths = new Set(prepared?.uploads.map((u) => u.path) ?? []);
-    const removals = prepared && item?.image ? imageFiles(imageId, ctx.ws.tree.keys()).filter((p) => !newPaths.has(p)) : [];
+    let removals = [];
+    if (prepared && item?.image) {
+      removals = prepared.deferred
+        ? deferredRemovals(imageId, ctx.ws.tree.keys(), newPaths) // прежние WebP показываются, пока сервер готовит новые
+        : imageFiles(imageId, ctx.ws.tree.keys()).filter((p) => !newPaths.has(p));
+    }
     const result = await runPublish(ctx, {
       message: `${item ? 'Галерея, правка' : 'Галерея, новый арт'}: ${updates.title}`,
       uploads: prepared?.uploads ?? [],
       removals,
       apply: ({ files, manifest }) => {
-        if (prepared) manifest.images[imageId] = prepared.entry;
+        if (prepared?.entry) manifest.images[imageId] = prepared.entry;
         const next = readGallery(files);
         const index = next.items.findIndex((i) => i.id === itemId);
         const base = index === -1 ? { id: itemId } : next.items[index];
@@ -203,6 +215,7 @@ function editor(ctx, id) {
     }, panel);
     if (result && !result.unchanged) {
       dirty = false;
+      if (prepared?.deferred) panel.insertAdjacentHTML('afterbegin', String(html`<p class="adm-status-text"><strong>Картинка загружена.</strong> ${SERVER_NOTE}${item ? ', до этого в галерее остаётся прежняя' : ' — тогда арт и появится в галерее'}.</p>`));
       if (prepared && objectUrl) {
         ctx.localPreviews.set(imageId, objectUrl); // до выкладки сайта миниатюра берётся из браузера
         objectUrl = null;

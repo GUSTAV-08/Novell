@@ -53,9 +53,11 @@ function apply(gate) {
     if (!isStatic) lock.type = 'button';
     gate.prepend(lock);
   }
-  const hint = lock.tagName === 'BUTTON' ? '<span class="spoiler-lock-hint">открыть</span>' : '';
+  // Пробел внутри подсказки: между flex-элементами он не виден, но без него текст кнопки — «Главы 69открыть»
+  const hint = lock.tagName === 'BUTTON' ? '<span class="spoiler-lock-hint"> открыть</span>' : '';
   lock.innerHTML = `${icons.lock}<span class="spoiler-lock-label">${escapeHtml(label)}</span>${hint}`;
-  if (lock.tagName === 'BUTTON') lock.setAttribute('aria-label', `${label}. Нажмите, чтобы открыть сейчас`);
+  // Имя кнопки начинается с видимого текста (WCAG 2.5.3): голосом её зовут тем, что видно на экране
+  if (lock.tagName === 'BUTTON') lock.setAttribute('aria-label', `${label} — открыть сейчас`);
   if (content) content.hidden = true;
   gate.dataset.gated = 'locked';
 }

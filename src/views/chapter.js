@@ -200,7 +200,7 @@ export async function mount(root, { params, query }) {
         <a class="reader-toc-link" href="#/read" aria-label="Оглавление">${raw(icons.list)}<span>Оглавление</span></a>
         <p class="reader-bar-title">${hasTitle ? html`<b>${chapter.label}.</b> ${chapter.title}` : html`<b>${chapter.label}</b>`}</p>
         <button class="icon-button" type="button" data-bookmark-here aria-label="Закладка на этом месте" title="Закладка на этом месте">${raw(icons.bookmark)}</button>
-        <button class="icon-button" type="button" data-open-settings aria-label="Оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
+        <button class="icon-button" type="button" data-open-settings aria-label="Аа — оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
         <div class="reader-progress" aria-hidden="true"></div>
       </header>
 

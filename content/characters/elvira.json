@@ -50,6 +50,14 @@
       "unlockChapter": 69
     }
   ],
+  "power": {
+    "strength": 6,
+    "speed": 6,
+    "intelligence": 8,
+    "magic": 10,
+    "leadership": 10,
+    "charisma": 9
+  },
   "sheets": [
     {
       "image": "characters/elvira-sheet",

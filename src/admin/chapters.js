@@ -7,10 +7,16 @@ import {
 } from './authoring.js';
 import {
   input, select, checkbox, textarea, readForm, renderPreview, wordStats, insertAtCursor, drafts, draftBanner,
-  runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions,
+  runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions, spoilerPicker, bindSpoilerPicker,
 } from './ui.js';
 
 const book = (ctx) => ctx.build.outputs['book.json'];
+
+/** Сегодняшняя дата по часам автора: «2026-12-03». */
+function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 
 export function render(ctx, { a, b }) {
   if (!a) return list(ctx);
@@ -71,7 +77,7 @@ function editor(ctx, target) {
   const original = path ? parseChapterFile(ctx.ws.files.get(path)) : null;
   const fields = original
     ? { ...original, number: Number.parseInt(chapter.id, 10), volume: volume.number }
-    : { kind: 'chapter', number: nextChapterNumber(volume.chapters), title: '', draft: false, text: '', volume: volume.number };
+    : { kind: 'chapter', number: nextChapterNumber(volume.chapters), title: '', draft: false, publishedAt: today(), text: '', volume: volume.number };
   const draftKey = `chapter:${path ?? 'new'}`;
   const galleryItems = ctx.build.outputs['gallery.json'].items;
 
@@ -86,7 +92,10 @@ function editor(ctx, target) {
         ${input({ name: 'title', label: 'Название', value: fields.title, attrs: 'maxlength="120"' })}
       </div>
       <p class="adm-hint" data-heading></p>
-      ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
+      <div class="adm-row">
+        ${input({ name: 'publishedAt', label: 'Дата публикации', value: fields.publishedAt, type: 'date', hint: 'Глава с датой за последние 7 дней получает отметку «Новая» и попадает в RSS-ленту сверху. Можно оставить пустой.' })}
+        ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
+      </div>
       <div class="adm-text-tools">
         <label class="adm-label" for="adm-chapter-text">Текст главы</label>
         <div class="adm-inline">
@@ -94,6 +103,7 @@ function editor(ctx, target) {
             <option value="">Вставить иллюстрацию…</option>
             ${galleryItems.map((item) => html`<option value="${item.id}">${item.title} (${item.id})</option>`)}
           </select>
+          ${spoilerPicker(ctx)}
         </div>
       </div>
       <div class="adm-split" data-view="text">
@@ -126,7 +136,7 @@ function editor(ctx, target) {
     const data = readForm(form);
     return { ...data, number: data.number, volume: data.volume };
   };
-  const snapshot = (f) => JSON.stringify([f.volume, f.number, f.kind, f.title, f.draft, f.text]);
+  const snapshot = (f) => JSON.stringify([f.volume, f.number, f.kind, f.title, f.draft, f.publishedAt ?? '', f.text]);
   let saved = snapshot(fields);
   const dirty = () => snapshot(current()) !== saved;
 
@@ -165,6 +175,7 @@ function editor(ctx, target) {
       form.querySelectorAll('[data-show]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
     });
   }
+  bindSpoilerPicker(form, area);
   form.querySelector('[data-insert-figure]').addEventListener('change', (event) => {
     if (event.target.value) insertAtCursor(area, `![[${event.target.value}]]`);
     event.target.value = '';

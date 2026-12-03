@@ -96,3 +96,50 @@ test('версия сборки меняется при обновлении м�
   const b = buildIndexes(fixture(), { imageManifest: { images: { ...IMAGES.images, 'scenes/new': { w: 10, h: 10, widths: [10] } } } });
   assert.notEqual(a.outputs['build.json'].version, b.outputs['build.json'].version);
 });
+
+test('статья со скрытием до главы: поле в индексе, описание превью без раскрытия', () => {
+  const r = buildIndexes(fixture({ 'content/codex/myths/dragon.md': '---\ntitle: Дракон\nunlockChapter: 1\n---\nДракон ||sp:1|оказался отцом|| героя.\n' }), { imageManifest: IMAGES });
+  assert.deepEqual(r.errors, []);
+  const article = r.outputs['codex.json'].articles[0];
+  assert.equal(article.unlockChapter, '1/1');
+  assert.doesNotMatch(r.files['s/codex/myths/dragon.html'], /отцом/);
+  assert.doesNotMatch(r.files['s/codex/myths/dragon.html'], /<meta property="og:description" content="Дракон/);
+});
+
+test('непонятная ссылка на главу в спойлере — предупреждение', () => {
+  const r = buildIndexes(fixture({
+    'content/codex/myths/dragon.md': '---\ntitle: Дракон\nunlockChapter: скоро\n---\nТекст ||sp:abc|тайна||.\n',
+    'content/characters/friend.json': JSON.stringify({ id: 'friend', name: 'Друг', relations: [{ id: 'hero', relation: 'Друг', unlockChapter: 'потом' }] }),
+  }), { imageManifest: IMAGES });
+  assert.ok(r.warnings.some((w) => w.includes('dragon.md') && w.includes('«скоро»')));
+  assert.ok(r.warnings.some((w) => w.includes('dragon.md') && w.includes('«abc»')));
+  assert.ok(r.warnings.some((w) => w.includes('friend.json') && w.includes('«потом»')));
+});
+
+test('дата публикации главы попадает в оглавление; RSS-лента — свежие главы сверху', () => {
+  const r = buildIndexes(fixture({
+    'content/book/vol-1/000-prolog.md': '---\npublishedAt: 2026-11-20\n---\n# Пролог. Начало\n\nПервый абзац & «пролога».\n',
+    'content/book/vol-1/001-glava.md': '---\npublishedAt: 2026-12-03\n---\n# Глава 1. Кадр\n\nТекст главы.\n',
+  }), { imageManifest: IMAGES });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.outputs['book.json'].volumes[0].chapters[1].publishedAt, '2026-12-03');
+  const feed = r.files['feed.xml'];
+  assert.match(feed, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<rss version="2\.0" xmlns:atom="http:\/\/www\.w3\.org\/2005\/Atom">/);
+  assert.match(feed, /<atom:link href="https:\/\/example\.github\.io\/Novell\/feed\.xml" rel="self" type="application\/rss\+xml"\/>/);
+  const titles = [...feed.matchAll(/<item>\s*<title>([^<]+)<\/title>/g)].map((m) => m[1]);
+  assert.deepEqual(titles, ['Глава 1. Кадр', 'Пролог. Начало']);
+  assert.match(feed, /<link>https:\/\/example\.github\.io\/Novell\/s\/read\/1\/1\.html<\/link>/);
+  assert.match(feed, /<pubDate>Thu, 03 Dec 2026 00:00:00 GMT<\/pubDate>/);
+  assert.match(feed, /Первый абзац &amp; «пролога»\./);
+});
+
+test('неверная дата публикации — предупреждение, глава без даты', () => {
+  const r = buildIndexes(fixture({ 'content/book/vol-1/001-glava.md': '---\npublishedAt: 3 декабря\n---\n# Глава 1. Кадр\n\nТекст.\n' }), { imageManifest: IMAGES });
+  assert.ok(r.warnings.some((w) => w.includes('001-glava.md') && w.includes('publishedAt')));
+  assert.equal(r.outputs['book.json'].volumes[0].chapters[1].publishedAt, undefined);
+});
+
+test('в head главной — ссылка на RSS-ленту', () => {
+  const r = buildIndexes(fixture(), { imageManifest: IMAGES, indexHtml: '<head>\n<!-- og:start --><!-- og:end -->\n</head>' });
+  assert.match(r.files['index.html'], /<link rel="alternate" type="application\/rss\+xml" title="Хроники Фрейдра — новые главы" href="https:\/\/example\.github\.io\/Novell\/feed\.xml">/);
+});

@@ -17,6 +17,8 @@ import { createLinkResolver } from './links.js';
 import {
   parseDanger, chapterIdFromFile, countWords, excerpt, linkCharacters, resolveSources, computeBacklinks,
 } from './content.js';
+import { normalizeRef } from './spoilers.js';
+import { parsePublishDate } from './news.js';
 
 export const WORDS_PER_MINUTE = 170;
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -84,6 +86,25 @@ function readJson(ctx, rel) {
   }
 }
 
+/** Спойлеры ||sp:глава|…|| и поля unlockChapter: ссылка на главу должна читаться (45, «2/15», future). */
+const REF_HINT = 'нужен номер главы (45), «том/глава» (2/15) или future';
+
+function checkSpoilerRefs(ctx, text, where) {
+  for (const match of String(text ?? '').matchAll(/\|\|sp:([^|]{1,30})\|/gi)) {
+    if (!normalizeRef(match[1])) ctx.warnings.push(`${where}: в спойлере ||sp:${match[1]}|…|| непонятная глава «${match[1]}» — ${REF_HINT}`);
+  }
+}
+
+function checkUnlockFields(ctx, value, where) {
+  if (Array.isArray(value)) value.forEach((item) => checkUnlockFields(ctx, item, where));
+  else if (value && typeof value === 'object') {
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === 'unlockChapter' && !normalizeRef(inner)) ctx.warnings.push(`${where}: unlockChapter «${inner}» — ${REF_HINT}`);
+      else checkUnlockFields(ctx, inner, where);
+    }
+  }
+}
+
 function checkImage(ctx, id, where) {
   if (!id || !ctx.imageIds) return;
   if (!ctx.imageIds.has(id)) ctx.warnings.push(`${where}: изображение «${id}» не найдено (нет в art/ или не запущен «npm run images»)`);
@@ -122,6 +143,13 @@ function buildBook(ctx) {
       if (heading.kind === 'chapter' && !heading.title) ctx.warnings.push(`${rel}/${file}: у главы ${heading.number} нет названия`);
       if (chapters.some((c) => c.id === id)) ctx.errors.push(`${rel}: два файла с номером главы ${id}`);
       const words = countWords(blocks.filter((b) => b.type !== 'heading').map((b) => b.text ?? (b.lines ?? []).join(' ')).join(' '));
+      // Дата публикации: для отметки «Новая» и RSS-ленты (published — тоже понимаем)
+      const rawDate = data.publishedAt ?? data.published;
+      let publishedAt = null;
+      if (rawDate !== undefined && rawDate !== null && rawDate !== '') {
+        if (parsePublishDate(rawDate)) publishedAt = String(rawDate).trim().replace(' ', 'T');
+        else ctx.warnings.push(`${rel}/${file}: publishedAt «${rawDate}» — нужна дата вида 2026-12-03 (или 2026-12-03T18:00)`);
+      }
       chapters.push({
         id,
         label: typeof data.label === 'string' ? data.label : heading.label,
@@ -131,9 +159,11 @@ function buildBook(ctx) {
         minutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)),
         hash: hashText(source),
         figures: blocks.filter((b) => b.type === 'figure' && b.ref).map((b) => b.ref),
+        ...(publishedAt ? { publishedAt } : {}),
         ...(data.draft === true ? { draft: true } : {}),
       });
       bodies.set(`${meta.number}/${id}`, body);
+      checkSpoilerRefs(ctx, body, `${rel}/${file}`);
     }
     if (volumes.some((v) => v.number === meta.number)) ctx.errors.push(`Два тома с номером ${meta.number}`);
     volumes.push({
@@ -175,6 +205,7 @@ function buildCharacters(ctx) {
     for (const [key, value] of Object.entries(data.power ?? {})) {
       if (!Number.isInteger(value) || value < 0 || value > 10) ctx.errors.push(`${rel}: шкала силы «${key}» должна быть целым числом 0–10`);
     }
+    checkUnlockFields(ctx, data, rel);
     checkImage(ctx, data.portrait, rel);
     checkImage(ctx, data.hero, rel);
     (data.images ?? []).forEach((id) => checkImage(ctx, id, rel));
@@ -232,6 +263,9 @@ function buildCodex(ctx, book) {
       if (!data.title) ctx.errors.push(`${rel}: нет title в шапке статьи`);
       const { sources, errors } = resolveSources(data.sources, book);
       errors.forEach((e) => ctx.errors.push(`${rel}: ${e}`));
+      const unlock = data.unlockChapter === undefined ? null : normalizeRef(data.unlockChapter);
+      if (data.unlockChapter !== undefined && !unlock) ctx.warnings.push(`${rel}: unlockChapter «${data.unlockChapter}» — ${REF_HINT}`);
+      checkSpoilerRefs(ctx, body, rel);
       articles.push({
         id,
         category: dir,
@@ -244,6 +278,7 @@ function buildCodex(ctx, book) {
         order: Number.isFinite(data.order) ? data.order : 1000,
         excerpt: excerpt(body),
         ...(sources.length ? { sources } : {}),
+        ...(unlock ? { unlockChapter: unlock } : {}),
         file: rel,
         hash: hashText(source),
         ...(data.draft === true ? { draft: true } : {}),
@@ -359,6 +394,7 @@ function validateLinksAndFigures(ctx, { book, codex, codexBodies, characters, ga
     }
   }
   for (const character of characters) {
+    characterTexts(character).forEach((text) => checkSpoilerRefs(ctx, text, character._file));
     for (const target of characterTexts(character).flatMap(collectLinks)) {
       if (!resolve(target)) ctx.warnings.push(`${character._file}: ссылка [[${target}]] никуда не ведёт`);
     }
@@ -517,7 +553,8 @@ function buildSharePages(ctx, site, { book, bookBodies, characters, codex, galle
       route: `codex/${a.category}/${a.id}`,
       heading: a.title,
       kicker: `Кодекс · ${categoryTitle.get(a.category) ?? ''}`,
-      description: a.excerpt || site.description,
+      // Статья, скрытая до главы, не пересказывает себя в превью
+      description: a.unlockChapter ? `Статья из Кодекса мира «${site.title}».` : a.excerpt || site.description,
       image: ogImage(ctx, site, [a.image]),
       imageAlt: a.title,
     });
@@ -552,6 +589,57 @@ ${urls.map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`).join('\n')}
 `;
 }
 
+/* ---------------- RSS ---------------- */
+
+export const FEED_SIZE = 30;
+
+/**
+ * feed.xml — новые главы для RSS-читалок и ботов (например, в Telegram).
+ * Сверху — свежие по дате публикации, без даты — по порядку книги с конца.
+ */
+function buildFeed(site, book, bookBodies) {
+  const time = (chapter) => parsePublishDate(chapter.publishedAt)?.getTime() ?? -Infinity;
+  const several = book.volumes.length > 1;
+  const items = book.volumes
+    .flatMap((volume, v) => volume.chapters.filter((c) => !c.draft).map((chapter, c) => ({ volume, chapter, v, c })))
+    .sort((a, b) => (time(b.chapter) - time(a.chapter)) || (b.v - a.v) || (b.c - a.c))
+    .slice(0, FEED_SIZE);
+  const x = (value) => escapeHtml(String(value ?? ''));
+  const dates = items.map(({ chapter }) => time(chapter)).filter(Number.isFinite);
+  const lines = items.map(({ volume, chapter }) => {
+    const heading = [chapter.label, chapter.title].filter(Boolean).join('. ');
+    const url = `${site.url}s/read/${volume.number}/${chapter.id}.html`;
+    const date = parsePublishDate(chapter.publishedAt);
+    return [
+      '  <item>',
+      `    <title>${x(several ? `${heading} — ${volume.title}` : heading)}</title>`,
+      `    <link>${x(url)}</link>`,
+      `    <guid isPermaLink="true">${x(url)}</guid>`,
+      ...(date ? [`    <pubDate>${date.toUTCString()}</pubDate>`] : []),
+      `    <category>${x(volume.title)}</category>`,
+      `    <description>${x(excerpt(bookBodies.get(`${volume.number}/${chapter.id}`) ?? '', 300))}</description>`,
+      '  </item>',
+    ].join('\n');
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>${x(site.title)}</title>
+  <link>${x(site.url)}</link>
+  <description>${x(site.description)}</description>
+  <language>ru</language>
+  <atom:link href="${x(`${site.url}feed.xml`)}" rel="self" type="application/rss+xml"/>
+  <image>
+    <url>${x(`${site.url}assets/icons/icon-192.png`)}</url>
+    <title>${x(site.title)}</title>
+    <link>${x(site.url)}</link>
+  </image>
+${dates.length ? `  <lastBuildDate>${new Date(Math.max(...dates)).toUTCString()}</lastBuildDate>\n` : ''}${lines.join('\n')}
+</channel>
+</rss>
+`;
+}
+
 const OG_START = '<!-- og:start -->';
 const OG_END = '<!-- og:end -->';
 
@@ -574,6 +662,7 @@ function homeHead(ctx, site) {
   const ld = JSON.stringify(book).replace(/</g, '\\u003c');
   return [
     ...ogTags({ site, type: 'website', title: site.title, description: site.description, url: site.url, image, imageAlt: site.socialImageAlt ?? site.title }),
+    `<link rel="alternate" type="application/rss+xml" title="${attr(site.title)} — новые главы" href="${attr(`${site.url}feed.xml`)}">`,
     `<script type="application/ld+json">${ld}</script>`,
   ].map((line) => `  ${line}`).join('\n');
 }
@@ -666,6 +755,7 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
     const pages = buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery });
     Object.assign(out, pages);
     out['sitemap.xml'] = sitemap(site, Object.keys(pages));
+    out['feed.xml'] = buildFeed(site, book, bookBodies);
     if (indexHtml !== null) {
       const updated = updateIndexHtml(ctx, site, indexHtml);
       if (updated !== null) out['index.html'] = updated;

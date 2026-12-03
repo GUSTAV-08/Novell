@@ -46,7 +46,8 @@
   "relations": [
     {
       "id": "draynord",
-      "relation": "Возлюбленный; в будущем — ||муж||"
+      "relation": "Возлюбленный; в будущем — ||муж||",
+      "unlockChapter": 69
     }
   ],
   "sheets": [

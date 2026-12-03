@@ -6,6 +6,7 @@ import { html, raw, plural } from '../core/dom.js';
 import { parseBlocks, renderBlocks, escapeHtml } from '../lib/markdown.js';
 import { createLinkResolver } from '../lib/links.js';
 import { countWords } from '../lib/content.js';
+import { normalizeRef } from '../lib/spoilers.js';
 import { publish, ValidationError } from './workspace.js';
 
 let uid = 0;
@@ -85,6 +86,51 @@ export function thumb(ctx, id, { width = 400, alt = '', className = 'adm-thumb' 
 export function imageOptions(ctx, { empty = 'Без картинки' } = {}) {
   const ids = Object.keys(ctx.ws.imageManifest.images ?? {}).filter((id) => !id.startsWith('ui/')).sort();
   return [{ value: '', label: empty }, ...ids.map((id) => ({ value: id, label: id }))];
+}
+
+/* ---------------- Спойлеры по главам ---------------- */
+
+/** Запись главы как в файлах: 69 — глава тома I, «2/15» — другой том. */
+export const refValue = (volume, id) => (Number(volume) === 1 ? String(id) : `${volume}/${id}`);
+
+/** Значение из списка → поле файла: число для глав тома I, иначе строка («2/15», future). */
+export const refForFile = (value) => (/^\d+$/.test(String(value)) ? Number(value) : value || undefined);
+
+/** Варианты «Скрыть до главы»: все главы книги и «будущие главы». */
+export function chapterRefOptions(ctx, { empty = 'Не скрывать' } = {}) {
+  const { volumes } = ctx.build.outputs['book.json'];
+  return [
+    { value: '', label: empty },
+    ...volumes.flatMap((v) => v.chapters.map((c) => ({ value: refValue(v.number, c.id), label: `${v.title}: ${[c.label, c.title].filter(Boolean).join('. ')}` }))),
+    { value: 'future', label: 'Будущие главы — ещё не написаны' },
+  ];
+}
+
+/** Выбранное значение списка для поля файла (69, «1/69», «future» считаются одним и тем же). */
+export const sameRef = (a, b) => (normalizeRef(a) ?? '') === (normalizeRef(b) ?? '');
+
+/** Список «Спойлер до главы…»: оборачивает выделенный текст в ||sp:N|…||. */
+export function spoilerPicker(ctx) {
+  return html`
+    <select class="field adm-insert" data-insert-spoiler aria-label="Скрыть выделенный текст до главы">
+      <option value="">Спойлер до главы…</option>
+      ${chapterRefOptions(ctx).slice(1).map((o) => html`<option value="${o.value}">${o.label}</option>`)}
+    </select>`;
+}
+
+export function bindSpoilerPicker(form, area) {
+  form.querySelector('[data-insert-spoiler]')?.addEventListener('change', (event) => {
+    const ref = event.target.value;
+    event.target.value = '';
+    if (!ref) return;
+    const { selectionStart: start, selectionEnd: end, value } = area;
+    const selected = value.slice(start, end) || 'скрытый текст';
+    area.setRangeText(`||sp:${ref}|${selected}||`, start, end, 'end');
+    const inner = start + `||sp:${ref}|`.length;
+    area.setSelectionRange(inner, inner + selected.length);
+    area.focus();
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 
 /* ---------------- Текст: счётчик и предпросмотр ---------------- */

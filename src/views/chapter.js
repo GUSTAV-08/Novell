@@ -11,6 +11,15 @@ import { formatChapterHeading } from '../lib/book.js';
 import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter } from '../lib/reader.js';
 import { icons, emblem, divider } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
+import { attachSelectionMenu } from '../ui/selection-menu.js';
+import { attachGlossary } from '../ui/glossary.js';
+import { mountComments, discussionTerm } from '../ui/comments.js';
+import { loadSound, loadedSound } from '../ui/sound.js';
+import { createLinkResolver } from '../lib/links.js';
+import { openQuoteCard } from '../ui/quote-card.js';
+import { toast } from '../ui/toast.js';
+import { addBookmark } from '../lib/bookmarks.js';
+import { shareUrl } from '../lib/share.js';
 
 /** Роутер не трогает прокрутку: читалка сама возвращает к нужному абзацу. */
 export const manageScroll = true;
@@ -44,6 +53,9 @@ function minutesText(n) {
 /* Разметка                                                             */
 /* ------------------------------------------------------------------ */
 
+// Фоновый звук (src/ui/ambient-sound.js загружается только по первому выбору)
+const SOUND_CHOICES = [['off', 'Тишина'], ['wind', 'Ветер'], ['fire', 'Костёр'], ['storm', 'Буря']];
+
 function settingsPanel(reader) {
   return html`
     <dialog class="reader-settings" id="reader-settings" aria-labelledby="rs-title">
@@ -70,6 +82,18 @@ function settingsPanel(reader) {
           <button type="button" data-size="1" aria-label="Увеличить текст">А+</button>
         </div>
       </div>
+      <fieldset class="rs-group rs-sound">
+        <legend>Фоновый звук</legend>
+        <div class="segmented">
+          ${SOUND_CHOICES.map(([value, label]) => html`
+            <label class="seg">
+              <input type="radio" name="ambient-sound" value="${value}" ${value === 'off' ? 'checked' : ''}>
+              <span>${label}</span>
+            </label>`)}
+        </div>
+        <label class="rs-volume"><span>Громкость</span><input type="range" name="ambient-volume" min="0" max="1" step="0.05" value="${store().get('ambient.volume')}"></label>
+        <p class="rs-note">Звук рождается прямо в браузере — ничего не скачивается. Только в режиме «Стандарт».</p>
+      </fieldset>
       <label class="rs-toggle rs-swipe">
         <input type="checkbox" name="swipe" ${reader.swipe ? 'checked' : ''}>
         Листать главы свайпом влево и вправо
@@ -140,7 +164,13 @@ function notFound(root, params) {
 /* ------------------------------------------------------------------ */
 
 export async function mount(root, { params, query }) {
-  const [book] = await Promise.all([getJSON('book'), loadStyle('src/styles/views/reader.css'), loadImageManifest()]);
+  const [book, site] = await Promise.all([
+    getJSON('book'),
+    getJSON('site').catch(() => null),
+    loadStyle('src/styles/views/reader.css'),
+    loadStyle('src/styles/quote-card.css'),
+    loadImageManifest(),
+  ]);
   const at = locateChapter(book, params.volume, params.chapter);
   if (!at) {
     notFound(root, params);
@@ -151,6 +181,10 @@ export async function mount(root, { params, query }) {
     getText(chapter.file, chapter.hash),
     chapter.figures?.length ? getJSON('gallery') : null,
   ]);
+  // Ссылки [[…]] в главе открывают мини-карточки Кодекса — индексы нужны, только если ссылки есть
+  const hasLinks = /\[\[(?!\])/.test(text.replace(/!\[\[[^\]]*\]\]/g, ''));
+  const [characters, codex] = hasLinks ? await Promise.all([getJSON('characters'), getJSON('codex')]) : [null, null];
+  const resolveLink = hasLinks ? createLinkResolver({ characters: characters.characters, articles: codex.articles }) : undefined;
 
   const key = chapterKey(volume.number, chapter.id);
   const heading = formatChapterHeading(chapter);
@@ -164,6 +198,7 @@ export async function mount(root, { params, query }) {
         <a class="reader-home" href="#/" aria-label="На главную">${raw(emblem)}</a>
         <a class="reader-toc-link" href="#/read" aria-label="Оглавление">${raw(icons.list)}<span>Оглавление</span></a>
         <p class="reader-bar-title">${hasTitle ? html`<b>${chapter.label}.</b> ${chapter.title}` : html`<b>${chapter.label}</b>`}</p>
+        <button class="icon-button" type="button" data-bookmark-here aria-label="Закладка на этом месте" title="Закладка на этом месте">${raw(icons.bookmark)}</button>
         <button class="icon-button" type="button" data-open-settings aria-label="Оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
         <div class="reader-progress" aria-hidden="true"></div>
       </header>
@@ -176,7 +211,7 @@ export async function mount(root, { params, query }) {
           ${raw(divider())}
         </header>
         <div class="chapter-text">
-          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery) }))}
+          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
         </div>
         <footer class="chapter-end">
           ${raw(divider())}
@@ -185,6 +220,11 @@ export async function mount(root, { params, query }) {
           ${chapterNav(at)}
         </footer>
       </article>
+
+      <section class="comments" aria-labelledby="comments-title">
+        <h2 id="comments-title">${raw(icons.comment)}Обсуждение главы</h2>
+        <div class="comments-body"><p class="comments-note">Комментарии загрузятся, когда вы дочитаете до конца главы.</p></div>
+      </section>
 
       ${readerDock(at)}
       ${settingsPanel(reader)}
@@ -205,6 +245,7 @@ export async function mount(root, { params, query }) {
   function applyStyle() {
     const r = store().get('reader');
     document.documentElement.dataset.readerTheme = r.theme;
+    window.dispatchEvent(new CustomEvent('freydr:reader-theme', { detail: r.theme }));
     themeMeta?.setAttribute('content', THEME_COLOR[r.theme] ?? THEME_COLOR.obsidian);
     article.style.setProperty('--reader-font', FONTS[r.font] ?? FONTS.garamond);
     article.style.setProperty('--reader-size', `${clampSize(r.fontSize)}px`);
@@ -263,6 +304,12 @@ export async function mount(root, { params, query }) {
     if (!(target && scrollToParagraph(target))) window.scrollTo(0, 0);
     offsets = null;
   };
+  // Переход из закладки или по ссылке на абзац: ненадолго подсвечиваем его
+  if (query.p !== undefined) {
+    const marked = textEl.querySelector(`:scope > [data-i="${Number(query.p)}"]`);
+    marked?.classList.add('is-target');
+    setTimeout(() => marked?.classList.remove('is-target'), 2600);
+  }
   restore();
   document.fonts?.ready.then(() => {
     offsets = null;
@@ -361,17 +408,33 @@ export async function mount(root, { params, query }) {
     offsets = null;
     if (p > 0) scrollToParagraph(p);
   };
-  dialog.addEventListener('change', (event) => {
+  dialog.addEventListener('change', async (event) => {
     const input = event.target;
+    if (input.name === 'ambient-sound') {
+      const sound = await loadSound();
+      if (input.value === 'off') sound.stop();
+      else await sound.play(input.value);
+      return;
+    }
+    if (input.name === 'ambient-volume') return;
     if (input.name === 'swipe') store().set('reader.swipe', input.checked);
     else if (input.type === 'radio') keepPlace(() => store().set(`reader.${input.name}`, input.value));
   });
+  dialog.querySelector('[name="ambient-volume"]').addEventListener('input', async (event) => {
+    (await loadSound()).setVolume(event.target.value);
+  });
+  const syncSound = () => {
+    const sound = loadedSound()?.state();
+    const playing = sound?.playing ? sound.sound : 'off';
+    for (const input of dialog.querySelectorAll('input[name="ambient-sound"]')) input.checked = input.value === playing;
+  };
+  settingsButton.addEventListener('click', syncSound);
   dialog.querySelectorAll('[data-size]').forEach((button) => button.addEventListener('click', () => {
     keepPlace(() => store().set('reader.fontSize', clampSize(store().get('reader.fontSize') + Number(button.dataset.size))));
   }));
   dialog.querySelector('[data-reset-reader]').addEventListener('click', () => {
     keepPlace(() => store().reset('reader'));
-    for (const input of dialog.querySelectorAll('input[type="radio"]')) input.checked = store().get(`reader.${input.name}`) === input.value;
+    for (const input of dialog.querySelectorAll('input[type="radio"]:not([name^="ambient"])')) input.checked = store().get(`reader.${input.name}`) === input.value;
     dialog.querySelector('input[name="swipe"]').checked = store().get('reader.swipe');
   });
 
@@ -414,10 +477,42 @@ export async function mount(root, { params, query }) {
     if (action) go(action);
   }, { passive: true });
 
+  /* ---------- Закладки и карточки-цитаты ---------- */
+  const bookmark = ({ text, p }) => {
+    store().set('bookmarks', addBookmark(store().get('bookmarks'), { volume: volume.number, chapter: chapter.id, p, text }));
+    store().flush();
+    toast('Сохранено в закладки. Все закладки — в оглавлении, «Мои закладки».');
+  };
+  const detachComments = mountComments(root.querySelector('.comments'), {
+    term: discussionTerm(volume.number, chapter.id),
+    site,
+    readerTheme: () => store().get('reader').theme,
+    lite: () => document.documentElement.dataset.mode === 'lite',
+  });
+  const detachGlossary = hasLinks ? attachGlossary(textEl, { characters: characters.characters, codex }) : () => {};
+  const detachSelection = attachSelectionMenu(textEl, {
+    onBookmark: bookmark,
+    onQuote: ({ text }) => openQuoteCard({
+      quote: text,
+      heading,
+      shareUrl: shareUrl(location.href, `#/read/${volume.number}/${chapter.id}`),
+      fileBase: `${volume.number}-${chapter.id}`,
+    }),
+  });
+  root.querySelector('[data-bookmark-here]').addEventListener('click', () => {
+    const p = currentParagraph();
+    const paragraph = textEl.querySelector(`:scope > [data-i="${p}"]`);
+    const snippet = (paragraph?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    bookmark({ p, text: snippet.length > 220 ? `${snippet.slice(0, 220).replace(/\s+\S*$/, '')}…` : snippet });
+  });
+
   // Следующую главу загружаем заранее — переход будет мгновенным.
   if (at.next) getText(at.next.chapter.file, at.next.chapter.hash).catch(() => {});
 
   return () => {
+    detachSelection();
+    detachGlossary();
+    detachComments();
     save();
     store().flush();
     clearTimeout(saveTimer);

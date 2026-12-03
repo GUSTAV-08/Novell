@@ -6,7 +6,9 @@ import { html, raw } from '../core/dom.js';
 import { slugify } from '../lib/slug.js';
 import { cleanObject, orderLike, toJsonFile, uniqueId } from './authoring.js';
 import { schemaForm } from './schema-form.js';
-import { thumb, imageOptions, drafts, draftBanner, runPublish, guardUnsaved } from './ui.js';
+import {
+  thumb, imageOptions, drafts, draftBanner, runPublish, guardUnsaved, chapterRefOptions, refForFile, sameRef,
+} from './ui.js';
 
 const SCHEMA_PATH = 'content/characters/_schema.json';
 const TIER_LABELS = { main: 'Главный герой', major: 'Ключевой', secondary: 'Второстепенный', minor: 'Эпизодический' };
@@ -64,6 +66,8 @@ const LABELS = {
   'hint:tier': 'Порядок в каталоге: сначала главные герои, затем ключевые, второстепенные и эпизодические.',
   'hint:firstAppearance': '',
   'hint:id': 'Совпадает с именем файла: kaern → content/characters/kaern.json. После создания не меняется.',
+  unlockChapter: 'Скрыть до главы',
+  'hint:unlockChapter': 'Пока читатель не дочитал эту главу, блок закрыт плашкой «Скрыто до Главы N».',
 };
 
 const index = (ctx) => ctx.build.outputs['characters.json'].characters;
@@ -128,6 +132,23 @@ function choiceWidget(options) {
   };
 }
 
+/** «Скрыть до главы»: список глав и «будущие главы»; в файл пишется 69, «2/15» или future. */
+function chapterRefWidget(ctx) {
+  return ({ id, value, disabled, onInput }) => {
+    const selectEl = document.createElement('select');
+    selectEl.className = 'field';
+    selectEl.id = id;
+    selectEl.disabled = disabled;
+    const options = chapterRefOptions(ctx);
+    for (const option of options) selectEl.add(new Option(option.label, option.value, false, option.value !== '' && sameRef(option.value, value)));
+    if (value !== '' && value !== undefined && !options.some((o) => o.value && sameRef(o.value, value))) {
+      selectEl.add(new Option(`${value} (нет такой главы)`, String(value), true, true));
+    }
+    selectEl.addEventListener('change', () => onInput(refForFile(selectEl.value)));
+    return selectEl;
+  };
+}
+
 function editor(ctx, id) {
   const characters = index(ctx);
   const entry = id ? characters.find((c) => c.id === id) : null;
@@ -183,6 +204,7 @@ function editor(ctx, id) {
     readonly: entry ? ['id'] : [],
     widgets: {
       'ref:imageId': imageWidget(ctx),
+      'ref:chapterRef': chapterRefWidget(ctx),
       'relations.*.id': choiceWidget(characters.filter((c) => c.id !== id).map((c) => ({ value: c.id, label: c.name }))),
       firstAppearance: choiceWidget(chapters),
     },

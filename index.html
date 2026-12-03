@@ -26,6 +26,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Хроники Фрейдра: исполинское древо Иггдрасиль на закате над древним городом">
   <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="application/rss+xml" title="Хроники Фрейдра — новые главы" href="https://gustav-08.github.io/Novell/feed.xml">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Book","name":"Хроники Фрейдра","alternateName":"The Freydr Chronicles","author":{"@type":"Person","name":"Gustav"},"genre":"Тёмное фэнтези","inLanguage":"ru","description":"Тёмное фэнтези о последнем варваре Севера. Читайте главы онлайн, знакомьтесь с героями, изучайте карту и Кодекс мира Фрейдра.","url":"https://gustav-08.github.io/Novell/","image":"https://gustav-08.github.io/Novell/assets/og/site.jpg","copyrightYear":2026}</script>
   <!-- og:end -->
 
@@ -33,7 +34,11 @@
   <script>
     (function () {
       var mode = null;
-      try { var saved = JSON.parse(localStorage.getItem('freydr:v2') || 'null'); mode = saved && saved.mode; } catch (e) {}
+      var motion = 'auto';
+      try { var saved = JSON.parse(localStorage.getItem('freydr:v2') || 'null'); mode = saved && saved.mode; motion = (saved && saved.motion) || 'auto'; } catch (e) {}
+      // Анимации: «как в системе» (учитывает «Уменьшить движение»), «всегда» или «выключены»
+      var systemReduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.dataset.motion = motion === 'off' || (motion !== 'on' && systemReduced) ? 'reduced' : 'full';
       if (mode !== 'lite' && mode !== 'standard') {
         var c = navigator.connection;
         var slow = c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''));
@@ -92,6 +97,10 @@
     </nav>
 
     <div class="header-actions">
+      <button class="icon-button sound-toggle" type="button" data-sound-toggle aria-pressed="false" aria-label="Фоновый звук" title="Фоновый звук">
+        <svg class="icon icon-sound-on" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>
+        <svg class="icon icon-sound-off" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></svg>
+      </button>
       <button class="icon-button" type="button" data-open-search aria-label="Поиск по сайту" title="Поиск (/)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
       </button>

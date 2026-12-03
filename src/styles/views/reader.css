@@ -54,7 +54,7 @@
   top: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2);
   height: var(--header-h);
@@ -764,4 +764,203 @@
   display: flex;
   justify-content: center;
   margin: var(--space-4) 0 var(--space-5);
+}
+
+/* Абзац, к которому перешли из закладки (#/read/1/12?p=40) */
+.chapter-text > [data-i] {
+  transition: background-color 1.2s ease;
+}
+
+.chapter-text > .is-target {
+  background-color: rgb(194 163 107 / 0.16);
+  border-radius: 3px;
+  box-shadow: 0 0 0 0.35em rgb(194 163 107 / 0.16);
+}
+
+/* ---------- Мини-карточки Кодекса в тексте главы (src/ui/glossary.js) ---------- */
+.chapter-text a.md-link {
+  color: inherit;
+  text-decoration: underline dotted var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: help;
+}
+
+.chapter-text a.md-link:hover,
+.chapter-text a.md-link[aria-expanded='true'] {
+  color: var(--accent-strong);
+}
+
+.glossary-pop {
+  position: absolute;
+  z-index: 65;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-4);
+  width: min(23rem, calc(100vw - 24px));
+  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
+  color: var(--text);
+  font-family: var(--font-text);
+  background: var(--surface-raised);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-deep);
+}
+
+.glossary-pop:not(:has(.glossary-art)) {
+  grid-template-columns: 1fr;
+}
+
+.glossary-pop.is-sheet {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  padding-bottom: calc(var(--space-5) + var(--safe-bottom));
+  border-radius: 14px 14px 0 0;
+  animation: sheet-up var(--dur-base) var(--ease-out);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+
+.glossary-art img,
+.glossary-art .img-missing {
+  display: block;
+  width: 5rem;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.glossary-body {
+  min-width: 0;
+}
+
+.glossary-kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  letter-spacing: 0.06em;
+}
+
+.glossary-title {
+  margin: 0.1rem 2rem 0.4rem 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.glossary-title:focus {
+  outline: none;
+}
+
+.glossary-danger {
+  margin: 0 0 0.4rem;
+}
+
+.glossary-text p {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+
+.glossary-actions {
+  margin: 0;
+}
+
+.glossary-close {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* ---------- Обсуждение главы (Giscus) ---------- */
+.comments {
+  width: min(100% - 2 * var(--gutter), var(--reader-measure, 40rem));
+  margin: var(--space-7) auto var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.comments h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-h3);
+}
+
+.comments h2 .icon {
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--accent);
+}
+
+.comments-note {
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.comments-body .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+/* ---------- Фоновый звук в панели «Аа» ---------- */
+:root[data-mode='lite'] .rs-sound {
+  display: none;
+}
+
+.rs-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--fs-small);
+}
+
+.rs-volume input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.rs-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+/* ---------- Скачать том (EPUB, FB2) ---------- */
+.toc-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.toc-download-hint,
+.toc-download-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.toc-download-status:empty {
+  display: none;
+}
+
+.toc-download-status {
+  color: var(--accent-strong);
 }

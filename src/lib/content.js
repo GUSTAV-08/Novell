@@ -37,7 +37,7 @@ function stripInline(text, spoilers) {
   return String(text)
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/\|\|([\s\S]*?)\|\|/g, spoilers === 'keep' ? '$1' : '…')
+    .replace(/\|\|(?:sp:[0-9a-z/]{1,16}\|)?([\s\S]*?)\|\|/gi, spoilers === 'keep' ? '$1' : '…')
     .replace(/\|\|/g, '')
     .replace(/\*\*/g, '')
     .replace(/\*/g, '');
@@ -81,7 +81,13 @@ export function linkCharacters(list) {
         continue;
       }
       const mutual = (target.relations ?? []).some((back) => back.id === character.id);
-      if (!mutual) relatedBy.get(target.id).push({ id: character.id, relation: relation.relation });
+      if (!mutual) {
+        relatedBy.get(target.id).push({
+          id: character.id,
+          relation: relation.relation,
+          ...(relation.unlockChapter !== undefined ? { unlockChapter: relation.unlockChapter } : {}),
+        });
+      }
     }
   }
 

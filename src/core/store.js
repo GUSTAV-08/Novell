@@ -103,6 +103,11 @@ export function createStore({ storage, key, defaults, debounce = 250 }) {
 
 export const DEFAULTS = {
   mode: null, // 'standard' | 'lite'; null — ещё не выбран, определяется по устройству
+  motion: 'auto', // 'auto' — как в системе («Уменьшить движение»), 'on' — всегда, 'off' — без анимаций
+  spoilerGuard: true, // прятать спойлеры ||sp:45|…|| и блоки unlockChapter, пока глава не дочитана
+  news: null, // { known: ["1/1", …], firstSeen: { "1/74": время } } — какие главы читатель видел (отметка «Новая»)
+  bookmarks: [], // закладки и цитаты: { id, volume, chapter, p, text, title, at }
+  ambient: { sound: 'wind', volume: 0.5 }, // фоновый звук: что играть по кнопке (сам не включается)
   reader: {
     theme: 'obsidian', // obsidian | sepia | parchment
     font: 'garamond', // garamond | literata | sans

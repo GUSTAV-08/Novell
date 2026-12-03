@@ -10,6 +10,8 @@ import { getJSON } from '../core/data.js';
 import { emblem } from '../ui/icons.js';
 import { createClient } from './github.js';
 import { loadWorkspace, buildWorkspace } from './workspace.js';
+import { toJsonFile } from './authoring.js';
+import { runPublish } from './ui.js';
 import * as chapters from './chapters.js';
 import * as characters from './characters.js';
 import * as codex from './codex.js';
@@ -274,6 +276,22 @@ function renderDashboard(ctx) {
           <span class="adm-tile-count">${{ chapters: counts.chapters, characters: counts.characters, codex: counts.articles, gallery: counts.gallery }[s.id]}</span>
         </a>`)}
     </div>
+    <section class="adm-card adm-comments" aria-labelledby="adm-comments-title">
+      <h2 id="adm-comments-title">Комментарии под главами (Giscus)</h2>
+      <p data-discussions>Проверяем, включены ли обсуждения в репозитории…</p>
+      <form class="adm-form" data-comments-form novalidate>
+        <div class="adm-field">
+          <label class="adm-label" for="adm-category-id">ID категории обсуждений</label>
+          <input class="field" id="adm-category-id" name="categoryId" spellcheck="false" placeholder="DIC_kw…" value="${commentsConfig(ctx).categoryId ?? ''}">
+          <p class="adm-hint">Можно оставить пустым — сайт попробует узнать его у giscus.app сам. Если комментарии не появились, нажмите «Найти автоматически» или скопируйте <code>data-category-id</code> со страницы <a href="https://giscus.app/ru" target="_blank" rel="noopener">giscus.app</a>.</p>
+        </div>
+        <p class="adm-actions">
+          <button class="btn" type="button" data-find-category>Найти автоматически</button>
+          <button class="btn btn-primary" type="submit">Сохранить</button>
+        </p>
+        <div class="adm-status" role="status" aria-live="polite" hidden></div>
+      </form>
+    </section>
     <section class="adm-card adm-notes">
       <h2>Как это работает</h2>
       <ul>
@@ -300,6 +318,65 @@ function showFlash(body) {
   flash = null;
 }
 
+const SITE_PATH = 'content/site.json';
+const commentsConfig = (ctx) => {
+  try {
+    return JSON.parse(ctx.ws.files.get(SITE_PATH)).comments ?? {};
+  } catch {
+    return {};
+  }
+};
+
+/** Блок «Комментарии» на главной админки: включены ли Discussions и какая категория. */
+function mountCommentsCard(ctx) {
+  const form = ctx.body.querySelector('[data-comments-form]');
+  if (!form) return;
+  const status = ctx.body.querySelector('[data-discussions]');
+  const panel = form.querySelector('.adm-status');
+  const input = form.querySelector('[name="categoryId"]');
+  ctx.client.repository().then((repo) => {
+    status.innerHTML = repo.has_discussions
+      ? '✓ Обсуждения (Discussions) в репозитории включены.'
+      : '✗ Обсуждения выключены: на GitHub откройте репозиторий → Settings → General → Features и отметьте <b>Discussions</b>. Затем установите приложение <a href="https://github.com/apps/giscus" target="_blank" rel="noopener">giscus</a> для этого репозитория.';
+  }).catch(() => {
+    status.textContent = 'Не удалось проверить настройки репозитория.';
+  });
+  form.querySelector('[data-find-category]').addEventListener('click', async () => {
+    const config = commentsConfig(ctx);
+    panel.hidden = false;
+    panel.dataset.kind = 'busy';
+    panel.textContent = 'Ищем категории обсуждений…';
+    try {
+      const [owner, name] = String(config.repo ?? `${ctx.client.owner}/${ctx.client.repo}`).split('/');
+      const data = await ctx.client.graphql(
+        'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { hasDiscussionsEnabled discussionCategories(first: 25) { nodes { id name } } } }',
+        { owner, name },
+      );
+      const list = data?.repository?.discussionCategories?.nodes ?? [];
+      const pick = list.find((c) => c.name === (config.category ?? 'Announcements')) ?? list.find((c) => /announce|объявл/i.test(c.name)) ?? list[0];
+      if (!data?.repository?.hasDiscussionsEnabled || !pick) throw new Error('Обсуждения в репозитории не включены.');
+      input.value = pick.id;
+      panel.dataset.kind = 'ok';
+      panel.textContent = `Найдено: категория «${pick.name}». Нажмите «Сохранить».`;
+    } catch (error) {
+      panel.dataset.kind = 'error';
+      panel.textContent = `Не получилось (${error.message}). Токену нужно право «Discussions: Read-only» — или скопируйте ID на giscus.app.`;
+    }
+  });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = input.value.trim();
+    await runPublish(ctx, {
+      message: 'Комментарии: категория обсуждений Giscus',
+      apply: ({ files }) => {
+        const site = JSON.parse(files.get(SITE_PATH));
+        site.comments = { ...(site.comments ?? {}), categoryId: value };
+        files.set(SITE_PATH, toJsonFile(site));
+      },
+    }, panel);
+  });
+}
+
 function route(info) {
   if (!session || !view) return;
   view.info = info;
@@ -315,6 +392,7 @@ function route(info) {
   const ctx = context();
   if (!section) {
     renderDashboard(ctx);
+    mountCommentsCard(ctx);
     return;
   }
   try {

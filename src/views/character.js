@@ -12,6 +12,7 @@ import {
 } from '../lib/characters.js';
 import { emblem, icons } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
+import { gateBlock } from '../ui/spoiler-gates.js';
 
 function notFound(root, id) {
   setTitle('Персонаж не найден');
@@ -44,15 +45,27 @@ function meters(rows) {
     </div>`;
 }
 
+/** Блок, скрытый до главы (unlockChapter), — плашка «Скрыто до Главы N» вместо содержимого. */
+const gated = (unlock, content) => raw(gateBlock(unlock, String(content)));
+
+let groupCounter = 0;
+/** Способность в <dl>: название и описание скрываются вместе (обёртка внутри dt и dd, чтобы не ломать список). */
+function skillItem(k, rich) {
+  if (k.unlockChapter === undefined) return html`<div><dt>${k.name}</dt>${k.text ? html`<dd>${rich(k.text)}</dd>` : ''}</div>`;
+  const group = `skill-${(groupCounter += 1)}`;
+  const part = (content) => raw(gateBlock(k.unlockChapter, String(content), { tag: 'span', group }));
+  return html`<div><dt>${part(html`${k.name}`)}</dt>${k.text ? html`<dd>${part(rich(k.text))}</dd>` : ''}</div>`;
+}
+
 function sheetSections(sections, rich) {
-  return html`${sections.map((s) => html`
+  return html`${sections.map((s) => gated(s.unlockChapter, html`
     <section class="sheet-section">
       <h4>${s.title}</h4>
       ${s.fields ? html`<dl class="facts facts-compact">${s.fields.map((f) => html`<div><dt>${f.label}</dt><dd>${rich(f.value)}</dd></div>`)}</dl>` : ''}
       ${s.list ? html`<ul class="bullets">${s.list.map((item) => html`<li>${rich(item)}</li>`)}</ul>` : ''}
       ${s.text ? html`<p>${rich(s.text)}</p>` : ''}
-      ${s.skills ? html`<dl class="skills">${s.skills.map((k) => html`<div><dt>${k.name}</dt>${k.text ? html`<dd>${rich(k.text)}</dd>` : ''}</div>`)}</dl>` : ''}
-    </section>`)}`;
+      ${s.skills ? html`<dl class="skills">${s.skills.map((k) => skillItem(k, rich))}</dl>` : ''}
+    </section>`))}`;
 }
 
 export async function mount(root, { params }) {
@@ -97,25 +110,27 @@ export async function mount(root, { params }) {
       <ol class="weapon-chain">
         ${c.weapons.map((w, i) => html`
           <li${i === c.weapons.length - 1 ? raw(' class="is-current"') : ''}>
-            <span class="weapon-name">${w.name}</span>
-            ${w.since ? html`<span class="weapon-since">${w.since}</span>` : ''}
-            ${w.note ? html`<span class="weapon-note">${rich(w.note)}</span>` : ''}
+            ${gated(w.unlockChapter, html`
+              <span class="weapon-name">${w.name}</span>
+              ${w.since ? html`<span class="weapon-since">${w.since}</span>` : ''}
+              ${w.note ? html`<span class="weapon-note">${rich(w.note)}</span>` : ''}`)}
           </li>`)}
       </ol>` : ''}
     ${combat.length ? definitionList(combat, rich) : ''}
     ${c.skills?.length ? html`
       <h3>Способности</h3>
-      <dl class="skills">${c.skills.map((k) => html`<div><dt>${k.name}</dt>${k.text ? html`<dd>${rich(k.text)}</dd>` : ''}</div>`)}</dl>` : ''}`);
+      <dl class="skills">${c.skills.map((k) => skillItem(k, rich))}</dl>` : ''}`);
   add('appearance', 'Внешность', appearance.length && definitionList(appearance, rich));
   add('relations', 'Связи', relations.length && html`
     <ul class="relations">
       ${relations.map((r) => html`
         <li>
+          ${gated(r.unlockChapter, html`
           <a class="relation" href="#/characters/${r.id}">
             <span class="relation-portrait">${raw(imageTag(r.portrait, { alt: '', sizes: '4.5rem' }))}</span>
             <span class="relation-name">${r.name}</span>
             <span class="relation-text">${r.reverse ? html`<span class="relation-reverse">Из анкеты персонажа:</span> ` : ''}${rich(r.relation)}</span>
-          </a>
+          </a>`)}
         </li>`)}
     </ul>`);
   add('path', 'Путь', c.timeline?.length && html`<ol class="path">${c.timeline.map((t) => html`<li>${rich(t)}</li>`)}</ol>`);

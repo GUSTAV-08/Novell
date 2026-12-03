@@ -21,7 +21,7 @@ function walk(rel) {
 async function fakeRepo() {
   const blobs = new Map();
   const files = new Map();
-  for (const rel of ['content', 'data', 's', 'sitemap.xml'].flatMap(walk)) {
+  for (const rel of ['content', 'data', 's', 'sitemap.xml', 'feed.xml'].flatMap(walk)) {
     const bytes = new Uint8Array(fs.readFileSync(path.join(ROOT, rel)));
     const sha = await gitBlobSha(bytes);
     blobs.set(sha, bytes);

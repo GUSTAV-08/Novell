@@ -5,7 +5,14 @@ import { getJSON } from '../core/data.js';
 import { html, loadStyle, setTitle, plural, formatNumber } from '../core/dom.js';
 import { store } from '../core/store.js';
 import { offlineSupported, offlineStatus, saveForOffline, clearOffline } from '../core/offline.js';
-import { getMode, setMode } from '../ui/mode.js';
+import { getMode, setMode, getMotion, setMotion, systemReducesMotion } from '../ui/mode.js';
+import { spoilerGuardEnabled, setSpoilerGuard } from '../ui/spoiler-gates.js';
+
+const MOTION = [
+  { value: 'auto', title: 'Как в системе', text: 'Анимации выключаются, если в настройках устройства включено «Уменьшить движение».' },
+  { value: 'on', title: 'Всегда', text: 'Анимации на сайте работают независимо от настроек устройства.' },
+  { value: 'off', title: 'Выключены', text: 'Без движения: ни дракона, ни снега, ни плавных переходов.' },
+];
 
 const megabytes = (bytes) => `${(bytes / 1048576).toLocaleString('ru', { maximumFractionDigits: 1 })} МБ`;
 
@@ -107,7 +114,20 @@ export async function mount(root) {
               <span class="choice-text">${m.text}</span>
             </label>`)}
         </div>
-        <p class="settings-note">Если в системе включено «Уменьшить движение», анимации отключаются в любом режиме.</p>
+      </section>
+
+      <section class="settings-group" aria-labelledby="motion-title">
+        <h2 id="motion-title">Анимации</h2>
+        <p>Пролёт дракона, снег и туман, поворот эмблемы и плавные переходы (в режиме «Стандарт»).</p>
+        <div class="choice-group" role="radiogroup" aria-labelledby="motion-title">
+          ${MOTION.map((m) => html`
+            <label class="choice">
+              <input type="radio" name="motion" value="${m.value}" ${m.value === getMotion() ? 'checked' : ''}>
+              <span class="choice-title">${m.title}</span>
+              <span class="choice-text">${m.text}</span>
+            </label>`)}
+        </div>
+        ${systemReducesMotion() ? html`<p class="settings-note settings-accent">На этом устройстве в системе включено «Уменьшить движение» (в Windows — выключены «Эффекты анимации»), поэтому в варианте «Как в системе» дракон не летает. Выберите «Всегда», чтобы включить анимации на сайте.</p>` : ''}
       </section>
 
       <section class="settings-group settings-offline" aria-labelledby="offline-title">
@@ -122,9 +142,19 @@ export async function mount(root) {
         <p class="settings-status" data-offline-status role="status" aria-live="polite"></p>
       </section>
 
+      <section class="settings-group" aria-labelledby="spoilers-title">
+        <h2 id="spoilers-title">Спойлеры</h2>
+        <label class="switch-row">
+          <input type="checkbox" class="switch" data-spoiler-guard ${spoilerGuardEnabled() ? 'checked' : ''}>
+          <span><span class="choice-title">Защита от спойлеров по прогрессу</span>
+          <span class="choice-text">Факты из ещё не прочитанных глав в анкетах героев и Кодексе скрыты под плашкой «Скрыто до Главы N» и открываются сами, когда вы дочитаете эту главу. Выключите, если перечитываете книгу и хотите видеть всё сразу.</span></span>
+        </label>
+      </section>
+
       <section class="settings-group" aria-labelledby="reading-title">
         <h2 id="reading-title">Чтение</h2>
         <p>Шрифт, размер текста и тема страницы настраиваются прямо в читалке. Место, где вы остановились, запоминается в каждой главе.</p>
+        <p>Сохранённые места и цитаты — в разделе <a href="#/bookmarks">«Мои закладки»</a>.</p>
         <p><button class="btn" type="button" data-reset-progress>Сбросить прогресс чтения</button></p>
         <p class="settings-status" data-progress-status role="status" aria-live="polite"></p>
       </section>
@@ -139,6 +169,10 @@ export async function mount(root) {
   for (const input of root.querySelectorAll('input[name="mode"]')) {
     input.addEventListener('change', () => setMode(input.value));
   }
+  for (const input of root.querySelectorAll('input[name="motion"]')) {
+    input.addEventListener('change', () => setMotion(input.value));
+  }
+  root.querySelector('[data-spoiler-guard]').addEventListener('change', (event) => setSpoilerGuard(event.target.checked));
   mountOffline(root.querySelector('.settings-offline'));
   const status = root.querySelector('[data-progress-status]');
   root.querySelector('[data-reset-progress]').addEventListener('click', () => {

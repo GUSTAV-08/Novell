@@ -8,6 +8,8 @@ import { searchDocs } from '../lib/search.js';
 import { groupArticles } from '../lib/codex.js';
 import { emblem } from '../ui/icons.js';
 import { dangerHtml } from '../ui/danger.js';
+import { gateBlock } from '../ui/spoiler-gates.js';
+import { escapeHtml } from '../lib/markdown.js';
 
 const PREVIEW_COUNT = 6;
 
@@ -22,7 +24,9 @@ function row(article, { showCategory = null, showRegion = true } = {}) {
     <li>
       <a class="codex-row" href="#/codex/${article.category}/${article.id}">
         <span class="codex-row-title">${article.title}</span>
-        ${article.excerpt ? html`<span class="codex-row-excerpt">${article.excerpt}</span>` : ''}
+        ${article.excerpt ? html`<span class="codex-row-excerpt">${article.unlockChapter
+    ? raw(gateBlock(article.unlockChapter, escapeHtml(article.excerpt), { tag: 'span', isStatic: true }))
+    : article.excerpt}</span>` : ''}
         ${meta.length || article.danger ? html`
           <span class="codex-row-meta">${meta}${article.danger ? raw(dangerHtml(article.danger, { label: false })) : ''}</span>` : ''}
       </a>

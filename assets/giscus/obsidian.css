@@ -1,0 +1,40 @@
+/* Тема обсуждений Giscus «obsidian» для «Хроник Фрейдра»: основа — тема giscus, цвета — как в читалке. */
+@import url('https://giscus.app/themes/dark.css');
+
+main {
+  --color-canvas-default: #0c1017;
+  --color-canvas-overlay: #1c2430;
+  --color-canvas-inset: #0a0d13;
+  --color-canvas-subtle: #151b24;
+  --color-border-default: #2a3340;
+  --color-border-muted: #222a35;
+  --color-fg-default: #d5dae1;
+  --color-fg-muted: #8e98a6;
+  --color-fg-subtle: #8e98a6;
+  --color-accent-fg: #c2a36b;
+  --color-accent-emphasis: #8a6a3e;
+  --color-accent-muted: #c2a36b66;
+  --color-accent-subtle: #c2a36b1f;
+  --color-btn-text: #d5dae1;
+  --color-btn-bg: #1c2430;
+  --color-btn-border: #2a3340;
+  --color-btn-hover-bg: #232c3a;
+  --color-btn-hover-border: #c2a36b;
+  --color-btn-active-bg: #232c3a;
+  --color-btn-primary-text: #0c1017;
+  --color-btn-primary-bg: #8a6a3e;
+  --color-btn-primary-border: #8a6a3e;
+  --color-btn-primary-hover-bg: #a07b48;
+  --color-btn-primary-hover-border: #a07b48;
+  --color-btn-primary-disabled-text: #8e98a6;
+  --color-btn-primary-disabled-bg: #1c2430;
+  --color-primer-border-active: #c2a36b;
+  --color-segmented-control-bg: #151b24;
+  --color-segmented-control-button-bg: #1c2430;
+  font-family: Georgia, 'Noto Serif', 'Times New Roman', serif;
+}
+
+.gsc-reactions-count,
+.gsc-comment-author {
+  color: #e0c58f;
+}

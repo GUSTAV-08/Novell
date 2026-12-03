@@ -42,3 +42,39 @@
   height: 0.5rem;
   accent-color: var(--accent);
 }
+
+.settings-accent {
+  color: var(--accent-strong);
+}
+
+/* Переключатель-строка: флажок слева, подпись и пояснение справа */
+.switch-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  max-width: var(--measure);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  cursor: pointer;
+}
+
+.switch-row .choice-title,
+.switch-row .choice-text {
+  display: block;
+}
+
+.switch-row .choice-text {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+}
+
+.switch {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}

@@ -57,6 +57,18 @@
   color: var(--accent-strong);
 }
 
+/* Эмблема в шапке — тот же поворот на 960°, что и на обложке главной */
+:root:not([data-mode='lite']):not([data-motion='reduced']) .brand .emblem {
+  transition: transform 2.4s cubic-bezier(0.2, 0.7, 0.15, 1);
+}
+
+@media (hover: hover) {
+  :root:not([data-mode='lite']):not([data-motion='reduced']) .brand:hover .emblem,
+  :root:not([data-mode='lite']):not([data-motion='reduced']) .brand:focus-visible .emblem {
+    transform: rotate(960deg);
+  }
+}
+
 .nav-main {
   display: flex;
   gap: var(--space-1);
@@ -344,4 +356,22 @@
 .search-empty {
   padding: var(--space-5) var(--space-4);
   color: var(--text-muted);
+}
+
+/* Кнопка фонового звука: только «Стандарт»; значок «звук идёт» — когда включён */
+:root[data-mode='lite'] .sound-toggle {
+  display: none;
+}
+
+.sound-toggle .icon-sound-on,
+.sound-toggle[aria-pressed='true'] .icon-sound-off {
+  display: none;
+}
+
+.sound-toggle[aria-pressed='true'] .icon-sound-on {
+  display: block;
+}
+
+.sound-toggle[aria-pressed='true'] {
+  color: var(--accent-strong);
 }

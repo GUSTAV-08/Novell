@@ -473,14 +473,143 @@
   transition: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-    transition: none;
-  }
+:root[data-motion='reduced'] .toast {
+  animation: none;
+  transition: none;
 }
 
 .btn[aria-disabled='true'] {
   opacity: 0.6;
   cursor: progress;
+}
+
+/* ---------- Спойлеры по прогрессу чтения (src/ui/spoiler-gates.js) ---------- */
+.spoiler-gate:not([data-gated]) > .spoiler-gate-content {
+  display: none; /* пока не ясно, дочитал ли читатель, — не показываем */
+}
+
+.spoiler-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 100%;
+  padding: 0 0.6em;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 0.88em;
+  line-height: 1.6;
+  vertical-align: baseline;
+  background: rgb(194 163 107 / 0.08);
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--radius-round);
+  cursor: pointer;
+}
+
+.spoiler-lock .icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.spoiler-lock-hint {
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.spoiler-lock-hint::before {
+  content: '· ';
+}
+
+button.spoiler-lock:hover,
+button.spoiler-lock:focus-visible {
+  background: rgb(194 163 107 / 0.16);
+  border-style: solid;
+}
+
+.spoiler-lock.is-static {
+  cursor: inherit;
+}
+
+.spoiler-gate-block > .spoiler-lock {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-small);
+  text-align: center;
+  border-radius: var(--radius-2);
+}
+
+.spoiler-gate-content:focus {
+  outline: none;
+}
+
+/* ---------- Новинки: отметка «Новая», дата, ссылки RSS ---------- */
+.badge-new {
+  display: inline-block;
+  margin-left: 0.35em;
+  padding: 0.05em 0.55em;
+  color: var(--obsidian);
+  font-family: var(--font-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  vertical-align: 0.15em;
+  background: linear-gradient(180deg, var(--gold-light), var(--gold));
+  border-radius: var(--radius-round);
+}
+
+.badge-count {
+  margin-left: 0.6em;
+  font-size: 0.7rem;
+  vertical-align: 0.35em;
+}
+
+.row-date {
+  display: block;
+  margin-top: 0.15em;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.section-links,
+.toc-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+.section-links .text-link,
+.toc-links .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.section-links .icon,
+.toc-links .icon {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+}
+
+/* ---------- Маленькие и тихие кнопки ---------- */
+.btn-small {
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  font-size: var(--fs-small);
+}
+
+.btn-small .icon {
+  width: 1.05em;
+  height: 1.05em;
+}
+
+.btn-quiet {
+  color: var(--text-muted);
+  border-color: transparent;
 }

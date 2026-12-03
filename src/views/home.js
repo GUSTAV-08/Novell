@@ -8,7 +8,9 @@ import { store } from '../core/store.js';
 import { emblem, divider, icons } from '../ui/icons.js';
 import { renderInline } from '../lib/markdown.js';
 import { formatChapterHeading } from '../lib/book.js';
-import { continueTarget } from '../lib/reader.js';
+import { continueTarget, chapterKey } from '../lib/reader.js';
+import { parsePublishDate, formatPublishDate } from '../lib/news.js';
+import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
 
 const LATEST_COUNT = 7;
 
@@ -69,15 +71,28 @@ function cover(site, book) {
     </section>`;
 }
 
-function latestChapters(book) {
+/** Последние главы: сначала свежие по дате публикации, без даты — с конца книги. */
+function latestList(book) {
+  const time = (c) => parsePublishDate(c.publishedAt)?.getTime() ?? -Infinity;
+  return book.volumes
+    .flatMap((volume, v) => volume.chapters.filter((c) => !c.draft).map((chapter, c) => ({ volume, chapter, v, c })))
+    .sort((a, b) => (time(b.chapter) - time(a.chapter)) || (b.v - a.v) || (b.c - a.c))
+    .slice(0, LATEST_COUNT);
+}
+
+function latestChapters(book, fresh) {
   const volume = book.volumes.at(-1);
   if (!volume) return '';
-  const latest = volume.chapters.slice(-LATEST_COUNT).reverse();
+  const latest = latestList(book);
+  const count = latest.filter(({ volume: v, chapter }) => fresh.has(chapterKey(v.number, chapter.id))).length;
   return html`
     <section class="section home-volume" aria-labelledby="latest-title">
       <div class="section-head">
-        <h2 id="latest-title">Новые главы</h2>
-        <a class="text-link" href="#/read">Всё оглавление</a>
+        <h2 id="latest-title">Что нового${count ? html` <span class="badge-new badge-count">${count} ${plural(count, ['новая глава', 'новые главы', 'новых глав'])}</span>` : ''}</h2>
+        <span class="section-links">
+          <a class="text-link" href="feed.xml" type="application/rss+xml">${raw(icons.rss)}RSS</a>
+          <a class="text-link" href="#/read">Всё оглавление</a>
+        </span>
       </div>
       <div class="home-volume-body">
         ${volume.cover ? html`
@@ -85,16 +100,16 @@ function latestChapters(book) {
             <span class="media">${raw(imageTag(volume.cover, { alt: '', sizes: '(min-width: 60rem) 18rem, 100vw' }))}</span>
             <span class="volume-cover-title">${volume.title}</span>
           </a>` : ''}
-        <ol class="rows" reversed>
-          ${latest.map((chapter) => html`
+        <ul class="rows">
+          ${latest.map(({ volume: v, chapter }) => html`
             <li>
-              <a class="row-link" href="#/read/${volume.number}/${chapter.id}">
+              <a class="row-link" href="#/read/${v.number}/${chapter.id}">
                 <span class="row-num">${chapter.id}</span>
-                <span class="row-title">${chapter.title || chapter.label}</span>
+                <span class="row-title">${chapter.title || chapter.label}${fresh.has(chapterKey(v.number, chapter.id)) ? raw(` ${NEW_BADGE}`) : ''}${chapter.publishedAt ? html`<span class="row-date">${formatPublishDate(chapter.publishedAt)}</span>` : ''}</span>
                 <span class="row-meta">${chapter.minutes} мин</span>
               </a>
             </li>`)}
-        </ol>
+        </ul>
       </div>
     </section>`;
 }
@@ -177,7 +192,7 @@ export async function mount(root) {
   root.innerHTML = String(html`
     ${cover(site, book)}
     <div class="page">
-      ${latestChapters(book)}
+      ${latestChapters(book, newChapterKeys(book))}
       ${heroes(characters.characters)}
       ${epigraph(site, book)}
       ${world(map, codex)}
@@ -186,4 +201,9 @@ export async function mount(root) {
       <span>© ${site.author}, ${site.copyrightYear}. «${site.title}»</span>
       <a href="#/settings">Настройки сайта</a>
     </footer>`);
+
+  // На телефоне наведения нет — эмблема проворачивается по касанию (и обратно по второму)
+  root.querySelector('.cover-emblem')?.addEventListener('click', (event) => {
+    event.currentTarget.classList.toggle('is-spun');
+  });
 }

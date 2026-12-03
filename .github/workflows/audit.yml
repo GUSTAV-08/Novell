@@ -1,0 +1,36 @@
+# Аудит живого сайта раз в неделю (и вручную): доступность (axe-core) и скорость (Lighthouse).
+# Падает только на серьёзных нарушениях доступности — не больше одного письма в неделю.
+# Отчёты — в артефакте запуска «audit-report», сводка — на странице запуска.
+name: Аудит
+
+on:
+  schedule:
+    - cron: '23 3 * * 1' # понедельник, 03:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Доступность и скорость
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Инструменты аудита (без записи в package.json)
+        run: npm install --no-save --no-audit --no-fund playwright axe-core lighthouse
+      - name: Браузер
+        run: npx playwright install --with-deps chromium
+      - name: Аудит https://gustav-08.github.io/Novell/
+        run: node tools/audit.mjs --base https://gustav-08.github.io/Novell/ --out audit-report
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: audit-report
+          path: audit-report
+          retention-days: 30
+          if-no-files-found: ignore

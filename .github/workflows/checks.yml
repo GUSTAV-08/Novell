@@ -1,0 +1,38 @@
+# Проверки: тесты и сгенерированные данные для pull request (и вручную).
+# Выкладку сайта не блокируют — они про код, а не про контент.
+name: Проверки
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Тесты и данные
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Тесты
+        run: npm test
+      - name: Данные собираются без ошибок
+        run: node tools/build.mjs --check
+      - name: Сгенерированные файлы совпадают с content/
+        run: |
+          # «committed» — на момент прошлой сборки: глава, чей срок наступил после неё, не считается расхождением
+          BUILD_NOW=committed node tools/build.mjs
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::error::Сгенерированные файлы устарели: выполните «npm run build» и закоммитьте изменения."
+            exit 1
+          fi
+      - name: Сценарий автосборки (без коммита и выкладки)
+        run: node tools/autobuild.mjs --dry-run
+        env:
+          EVENT_NAME: ${{ github.event_name }}

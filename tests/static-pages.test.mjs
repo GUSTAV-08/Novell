@@ -37,7 +37,8 @@ test('спойлер в главе — только плашка, ссылки [
   const page = build({ 'content/book/vol-1/001-glava.md': '# Глава 1. Кадр\n\nМеч ||sp:future|Бальмунг|| ждёт. Его видел [[Герой]], а ||шутка|| — нет.\n' }).files['s/read/1/1.html'];
   assert.doesNotMatch(page, /Бальмунг/);
   assert.match(page, /<span class="sp-locked">Скрыто: события будущих глав<\/span>/);
-  assert.match(page, /<span class="sp" tabindex="0">шутка<\/span>/);
+  assert.doesNotMatch(page, /шутка/);
+  assert.match(page, /<span class="sp-locked">Спойлер<\/span>/);
   assert.match(page, /<a class="md-link" href="\.\.\/\.\.\/characters\/hero\.html">Герой<\/a>/);
 });
 
@@ -101,4 +102,86 @@ test('JSON-LD читается на каждой странице; у главы
   assert.deepEqual(crumbs.itemListElement.map((i) => i.name), ['Хроники Фрейдра', 'Оглавление', 'Глава 1. Кадр']);
   assert.match(chapter, /<time datetime="2026-12-03T13:00:00\.000Z">3 декабря 2026<\/time>/);
   assert.doesNotMatch(chapter, /<\/script><script>alert/);
+});
+
+/* ---------- Анкеты, Кодекс, галерея, разделы ---------- */
+
+const HERO = JSON.stringify({
+  id: 'hero', name: 'Герой', role: 'Главный герой', teaser: 'Главный герой.', quote: 'Вперёд!', portrait: 'characters/hero',
+  stats: { race: 'Человек', age: '16 лет' },
+  biography: 'Вырос ||sp:5|в замке||, а потом ушёл.',
+  weapons: [{ name: 'Топор отца' }, { name: 'Секира', unlockChapter: 'future' }],
+  relations: [{ id: 'friend', relation: 'Друг' }, { id: 'villain', relation: 'Тайный враг', unlockChapter: 5 }],
+  trivia: ['Любит снег.'],
+  secrets: ['Он — ||наследник||.'],
+});
+
+test('анкета: тизер, факты, связи и интересное — без закрытого и без тайн', () => {
+  const r = build({ 'content/characters/hero.json': HERO, 'content/characters/villain.json': JSON.stringify({ id: 'villain', name: 'Злодей' }) });
+  const page = r.files['s/characters/hero.html'];
+  assert.match(page, /<h1>Герой<\/h1>/);
+  assert.match(page, /Главный герой\./);
+  assert.match(page, /Вперёд!/);
+  assert.match(page, /<dt>Раса<\/dt><dd>Человек<\/dd>/);
+  assert.match(page, /<a href="friend\.html">Друг<\/a>/);
+  assert.doesNotMatch(page, /villain\.html|Тайный враг/, 'закрытая связь не выводится');
+  assert.doesNotMatch(page, /в замке/);
+  assert.match(page, /<span class="sp-locked">Скрыто до Главы 5<\/span>/);
+  assert.match(page, /Топор отца/);
+  assert.doesNotMatch(page, /Секира/, 'закрытое оружие не выводится');
+  assert.match(page, /Любит снег\./);
+  assert.doesNotMatch(page, /наследник/, 'тайны не выводятся');
+  assert.match(page, /<img [^>]*src="\.\.\/\.\.\/assets\/img\/characters\/hero-400\.webp"/);
+  assert.ok(page.includes("location.replace('../../#/characters/hero')"));
+  // Обратная связь: у друга — ссылка на героя
+  assert.match(r.files['s/characters/friend.html'], /<a href="hero\.html">Герой<\/a>/);
+});
+
+test('статья Кодекса: текст, ссылки на анкеты и главы', () => {
+  const page = build().files['s/codex/myths/dragon.html'];
+  assert.match(page, /<h1>Дракон<\/h1>/);
+  assert.match(page, /Описание <a class="md-link" href="\.\.\/\.\.\/characters\/hero\.html">Герой<\/a>/);
+  assert.match(page, /<a href="\.\.\/\.\.\/read\/1\/1\.html">Глава 1\. Кадр<\/a>/);
+  assert.match(page, /href="\.\.\/\.\.\/codex\/myths\.html"|href="\.\.\/myths\.html"/);
+});
+
+test('закрытая статья: только заголовок и подсказка, noindex и не в sitemap', () => {
+  const r = build({ 'content/codex/myths/secret.md': '---\ntitle: Тайна\nunlockChapter: 5\n---\nСекретный текст.\n' });
+  const page = r.files['s/codex/myths/secret.html'];
+  assert.match(page, /<h1>Тайна<\/h1>/);
+  assert.doesNotMatch(page, /Секретный текст/);
+  assert.match(page, /<meta name="robots" content="noindex, follow">/);
+  assert.match(page, /Статья откроется в приложении после Главы 5\./);
+  assert.doesNotMatch(r.files['sitemap.xml'], /secret\.html/);
+  assert.doesNotMatch(r.files['s/codex/myths.html'], /Секретный текст/);
+  assert.match(r.files['s/codex/myths.html'], /href="myths\/secret\.html">Тайна<\/a>/);
+});
+
+test('разделы Кодекса: оглавление Кодекса и категория — переход в приложение на свой маршрут', () => {
+  const r = build();
+  const category = r.files['s/codex/myths.html'];
+  assert.ok(category.includes("location.replace('../../#/codex/myths')"));
+  assert.match(category, /<h1>Мифы<\/h1>/);
+  assert.match(category, /href="myths\/dragon\.html">Дракон<\/a>/);
+  const hub = r.files['s/codex.html'];
+  assert.ok(hub.includes("location.replace('../#/codex')"));
+  assert.match(hub, /href="codex\/myths\.html">Мифы<\/a>/);
+});
+
+test('галерея: арт с крупной картинкой и srcset, ссылки на главу; раздел — сетка превью', () => {
+  const r = build();
+  const page = r.files['s/gallery/art.html'];
+  assert.match(page, /<img [^>]*src="\.\.\/\.\.\/assets\/img\/scenes\/art-1400\.webp"[^>]*srcset="/);
+  assert.match(page, /<a href="\.\.\/read\/1\/1\.html">Глава 1\. Кадр<\/a>/);
+  const hub = r.files['s/gallery.html'];
+  assert.ok(hub.includes("location.replace('../#/gallery')"));
+  assert.match(hub, /<a href="gallery\/art\.html">/);
+  assert.match(hub, /<img [^>]*src="\.\.\/assets\/img\/scenes\/art-400\.webp"/);
+});
+
+test('раздел персонажей: все анкеты со ссылками', () => {
+  const hub = build().files['s/characters.html'];
+  assert.ok(hub.includes("location.replace('../#/characters')"));
+  assert.match(hub, /href="characters\/hero\.html">Герой<\/a>/);
+  assert.match(hub, /href="characters\/friend\.html">Друг<\/a>/);
 });

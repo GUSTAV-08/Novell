@@ -4,12 +4,12 @@
  *
  * Кто что видит: новый читатель и поисковик — страницу целиком; кто уже пользовался приложением
  * (в localStorage есть хранилище freydr:v2) — сразу попадает в приложение на тот же маршрут.
- * Спойлеры ||sp:N|…|| и закрытое unlockChapter на эти страницы не попадают — только плашки.
+ * Спойлеры ||sp:N|…|| и ||…|| и закрытое unlockChapter на эти страницы не попадают — только плашки.
  *
  * Чистый модуль (без Node API и DOM): его вызывает единый сборщик src/lib/indexer.js — и в Node,
  * и в админке, поэтому страницы совпадают байт в байт.
  */
-import { parseBlocks, renderBlocks, escapeHtml } from './markdown.js';
+import { parseBlocks, renderBlocks, renderInline, escapeHtml } from './markdown.js';
 import { excerpt } from './content.js';
 import { createLinkResolver } from './links.js';
 import { spoilerLabel } from './spoilers.js';
@@ -17,6 +17,8 @@ import { imageAttrs } from './images.js';
 import { readingTimeText } from './book.js';
 import { parsePublishDate, hasPublishTime } from './news.js';
 import { parseTelegramChannel, telegramUrl } from './social.js';
+import { labeledRows, STAT_LABELS, APPEARANCE_LABELS, COMBAT_LABELS, TIER_LABELS } from './characters.js';
+import { groupArticles } from './codex.js';
 
 /** Карточки для соцсетей (assets/og/*.jpg) — стандартный размер превью ссылок. */
 export const OG_CARD = { width: 1200, height: 630, root: 'assets/og/' };
@@ -111,13 +113,15 @@ const STYLE = ':root{color-scheme:dark;--bg:#0c1017;--surface:#151b24;--line:#2a
   + '.text{font-kerning:normal;font-variant-numeric:oldstyle-nums}.text p{margin:0 0 .8em}.md-scene-title{text-align:center;margin:2em 0 1em!important}.md-break{border:0;margin:2em 0;text-align:center;color:var(--gold)}.md-break::after{content:"❖"}'
   + '.md-quote{margin:1.5em 0;padding-left:1em;border-left:2px solid var(--gold)}.md-list{padding-left:1.25em}'
   + 'figure{margin:2em 0}figure img{display:block;width:100%;height:auto;border-radius:4px;background:var(--surface)}figcaption{margin-top:.5em;color:var(--muted);font-size:.9375rem;text-align:center}'
-  + '.sp{filter:blur(.3em);cursor:pointer;transition:filter .2s}.sp:hover,.sp:focus{filter:none}'
   + '.sp-locked{display:inline-block;padding:0 .5em;border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:.9em}'
   + '.pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem 1.5rem;margin:2.5rem 0 0;padding-top:1.25rem;border-top:1px solid var(--line);font-size:1rem}.pager a{text-decoration:none}'
   + '.toc{padding-left:0;list-style:none}.toc li{padding:.3rem 0;border-bottom:1px solid var(--line)}.toc a{text-decoration:none}'
   + '.cta{margin-top:2.5rem;padding:1.25rem 1.5rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}.cta h2{margin-top:0}.cta p{margin:.5rem 0}'
   + 'footer{max-width:36em;margin:0 auto;padding:1.5rem 1.25rem 2.5rem;color:var(--muted);font-size:.9375rem;border-top:1px solid var(--line)}'
-  + '@media (max-width:30rem){h1{font-size:1.875rem}}@media (prefers-reduced-motion:reduce){.sp{transition:none}}';
+  + '.muted{color:var(--muted)}.lead{font-size:1.25rem}.portrait{max-width:20rem;margin:1rem 0 1.5rem}'
+  + '.facts{display:grid;grid-template-columns:minmax(6rem,auto) 1fr;gap:.35rem 1rem;margin:1rem 0}.facts dt{color:var(--muted)}.facts dd{margin:0}'
+  + '.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:1.25rem 1rem;margin:0;padding:0;list-style:none}.cards li{display:flex;flex-direction:column;gap:.25rem;font-size:1rem}.cards img{display:block;width:100%;height:auto;border-radius:4px;background:var(--surface)}.cards a{text-decoration:none}.cards a span{display:block;margin-top:.35rem}'
+  + '@media (max-width:30rem){h1{font-size:1.875rem}}';
 
 const SECTIONS = [['read', 'Оглавление'], ['characters', 'Персонажи'], ['codex', 'Кодекс'], ['gallery', 'Галерея']];
 
@@ -350,69 +354,280 @@ ${appBlock(site, route, upFrom(route), 'Читать в приложении')}`
 }
 
 /* ------------------------------------------------------------------ */
-/* Остальные страницы (анкеты, Кодекс, галерея) — заголовок и описание   */
+/* Анкеты персонажей                                                    */
 /* ------------------------------------------------------------------ */
 
-function briefPage(site, { route, heading, description, image, imageAlt, kicker }) {
+/** Открыто ли для всех: элементы с unlockChapter на статические страницы не попадают совсем. */
+const isOpen = (item) => !(item && typeof item === 'object' && item.unlockChapter !== undefined && item.unlockChapter !== null);
+
+/** Маленькая картинка для сеток разделов. */
+function thumb(ctx, id, up, alt = '') {
+  const attrs = imageAttrs(ctx.imageManifest?.images, id);
+  if (!attrs) return '';
+  const srcset = attrs.srcset.split(', ').map((part) => `${up}${part}`).join(', ');
+  return `<img src="${up}${attrs.src}" srcset="${srcset}" sizes="(min-width: 40rem) 11rem, 45vw" width="${attrs.width}" height="${attrs.height}" alt="${attr(alt)}" loading="lazy" decoding="async">`;
+}
+
+const definitions = (rows, inline) => (rows.length
+  ? `<dl class="facts">${rows.map((row) => `<dt>${attr(row.label)}</dt><dd>${inline(row.value)}</dd>`).join('')}</dl>`
+  : '');
+
+function characterPage(ctx, site, c, { book, byId, links }) {
+  const route = `characters/${c.id}`;
   const up = upFrom(route);
+  const resolveLink = links(route);
+  const inline = (text, extra = {}) => renderInline(String(text ?? ''), { spoilers: 'static', spoilerLabel: (ref) => spoilerLabel(ref, book), resolveLink, ...extra });
+  const items = (list, tag = 'ul') => (list.length ? `<${tag}>${list.map((t) => `<li>${inline(t)}</li>`).join('')}</${tag}>` : '');
+  const sections = [];
+  const add = (title, body) => body && sections.push(`<section>\n<h2>${title}</h2>\n${body}\n</section>`);
+
+  add('Описание', c.summary && `<p>${inline(c.summary)}</p>`);
+  add('Характер', [c.personality ? `<p>${inline(c.personality)}</p>` : '', items(c.traits ?? [])].join(''));
+  add('История', c.biography && `<p>${inline(c.biography)}</p>`);
+  const weapons = (c.weapons ?? []).filter(isOpen);
+  const skills = (c.skills ?? []).filter(isOpen);
+  add('В бою', [
+    weapons.length ? `<h3>Оружие</h3><ol>${weapons.map((w) => `<li>${attr(w.name)}${w.since ? ` <span class="muted">(${attr(w.since)})</span>` : ''}${w.note ? ` — ${inline(w.note)}` : ''}</li>`).join('')}</ol>` : '',
+    definitions(labeledRows(c.combat, COMBAT_LABELS), inline),
+    skills.length ? `<h3>Способности</h3><dl class="facts">${skills.map((k) => `<dt>${attr(k.name)}</dt><dd>${inline(k.text ?? '')}</dd>`).join('')}</dl>` : '',
+  ].join(''));
+  add('Внешность', definitions(labeledRows(c.appearance, APPEARANCE_LABELS), inline));
+  const relations = [...(c.relations ?? []), ...(c.relatedBy ?? [])].filter(isOpen)
+    .map((link) => ({ link, other: byId.get(link.id) }))
+    .filter(({ other }) => other);
+  add('Связи', relations.length && `<ul>${relations.map(({ link, other }) => `<li><a href="${relativeHref(route, `characters/${other.id}`)}">${attr(other.name)}</a>${link.relation ? ` — ${inline(link.relation)}` : ''}</li>`).join('')}</ul>`);
+  add('Путь', items(c.timeline ?? [], 'ol'));
+  add('Интересные факты', items(c.trivia ?? []));
+
+  const art = c.hero ?? c.portrait;
+  const attrs = art ? imageAttrs(ctx.imageManifest?.images, art) : null;
+  const portrait = attrs ? `<figure class="portrait"><img src="${up}${attrs.src}" srcset="${attrs.srcset.split(', ').map((part) => `${up}${part}`).join(', ')}" sizes="(min-width: 40rem) 20rem, 100vw" width="${attrs.width}" height="${attrs.height}" alt="${attr(c.name)}" decoding="async"></figure>\n` : '';
+  const otherNames = [c.fullName, ...(c.aliases ?? [])].filter((n) => n && n !== c.name);
   return {
     route,
     html: staticPage({
       site,
       route,
-      title: heading,
-      description,
-      image,
-      imageAlt,
-      body: `<p class="kicker">${attr(kicker)}</p>
-<h1>${attr(heading)}</h1>
-<p>${attr(description)}</p>
+      title: c.name,
+      description: excerpt(c.teaser ?? '', DESCRIPTION_LENGTH) || excerpt(c.summary ?? '', DESCRIPTION_LENGTH) || c.role || site.description,
+      image: ogImage(ctx, site, [c.hero, c.portrait, ...(c.images ?? []), ...(c.sheets ?? []).map((s) => s.image)]),
+      imageAlt: c.name,
+      type: 'profile',
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Персонажи', route: 'characters' }, { name: c.name }],
+      body: `<article>
+<p class="kicker">${attr(c.role ?? 'Персонажи')}</p>
+<h1>${attr(c.name)}</h1>
+${otherNames.length ? `<p class="muted">Также: ${attr(otherNames.join(', '))}</p>\n` : ''}${portrait}${c.quote ? `<blockquote class="md-quote"><p>${inline(c.quote, { quoteDepth: 1 })}</p></blockquote>\n` : ''}${c.teaser ? `<p class="lead">${inline(c.teaser)}</p>\n` : ''}${definitions(labeledRows(c.stats, STAT_LABELS), inline)}
+${sections.join('\n')}
+</article>
 ${appBlock(site, route, up)}`,
     }),
   };
 }
 
-function otherPages(ctx, site, { characters, codex, gallery }) {
-  const pages = [];
-  const characterName = new Map(characters.map((c) => [c.id, c.name]));
-  for (const c of characters) {
-    pages.push(briefPage(site, {
-      route: `characters/${c.id}`,
-      heading: c.name,
-      kicker: 'Персонажи',
-      description: excerpt(c.teaser ?? '', DESCRIPTION_LENGTH) || excerpt(c.summary ?? '', DESCRIPTION_LENGTH) || c.role || site.description,
-      image: ogImage(ctx, site, [c.hero, c.portrait, ...(c.images ?? []), ...(c.sheets ?? []).map((s) => s.image)]),
-      imageAlt: c.name,
-    }));
+function charactersHub(ctx, site, characters) {
+  const route = 'characters';
+  const up = upFrom(route);
+  const groups = Object.entries(TIER_LABELS)
+    .map(([tier, title]) => ({ title, list: characters.filter((c) => (c.tier ?? 'minor') === tier) }))
+    .filter((g) => g.list.length);
+  const card = (c) => `<li>${thumb(ctx, c.portrait, up, '')}<a href="${relativeHref(route, `characters/${c.id}`)}">${attr(c.name)}</a>${c.role ? `<span class="muted">${attr(c.role)}</span>` : ''}${c.teaser ? `<span>${attr(excerpt(c.teaser, 160))}</span>` : ''}</li>`;
+  return {
+    route,
+    html: staticPage({
+      site,
+      route,
+      title: 'Персонажи',
+      description: `Герои «${site.title}»: анкеты, связи, оружие и путь каждого.`,
+      image: site.socialImage ? `${site.url}${site.socialImage}` : null,
+      imageAlt: site.socialImageAlt ?? site.title,
+      type: 'website',
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Персонажи' }],
+      body: `<h1>Персонажи</h1>
+${groups.map((g) => `<section>\n<h2>${attr(g.title)}</h2>\n<ul class="cards">${g.list.map(card).join('')}</ul>\n</section>`).join('\n')}
+${appBlock(site, route, up)}`,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Кодекс                                                               */
+/* ------------------------------------------------------------------ */
+
+/** «Скрыто до Главы 5» → «Статья откроется в приложении после Главы 5.» */
+function unlockNote(ref, book) {
+  const label = spoilerLabel(ref, book);
+  return label.startsWith('Скрыто до ')
+    ? `Статья откроется в приложении после ${label.slice('Скрыто до '.length)}.`
+    : 'Статья о событиях будущих глав — она откроется в приложении позже.';
+}
+
+function articlePage(ctx, site, a, { book, codexBodies, categoryTitle, links, chapterRoutes, neighbours }) {
+  const route = `codex/${a.category}/${a.id}`;
+  const up = upFrom(route);
+  const category = categoryTitle.get(a.category) ?? a.category;
+  const breadcrumbs = [{ name: site.title, route: '' }, { name: 'Кодекс', route: 'codex' }, { name: category, route: `codex/${a.category}` }, { name: a.title }];
+  const head = `<p class="kicker">Кодекс · ${attr(category)}</p>\n<h1>${attr(a.title)}</h1>\n`;
+  const common = { site, route, title: a.title, image: ogImage(ctx, site, [a.image]), imageAlt: a.title, breadcrumbs };
+  if (a.unlockChapter) {
+    return {
+      route,
+      noindex: true,
+      html: staticPage({
+        ...common,
+        description: `Статья из Кодекса мира «${site.title}».`,
+        noindex: true,
+        body: `<article>\n${head}<p>${attr(unlockNote(a.unlockChapter, book))}</p>\n</article>\n${appBlock(site, route, up)}`,
+      }),
+    };
   }
-  const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
-  for (const a of codex.articles.filter((x) => !x.draft)) {
-    pages.push(briefPage(site, {
-      route: `codex/${a.category}/${a.id}`,
-      heading: a.title,
-      kicker: `Кодекс · ${categoryTitle.get(a.category) ?? ''}`,
-      // Статья, скрытая до главы, не пересказывает себя в превью
-      description: a.unlockChapter ? `Статья из Кодекса мира «${site.title}».` : a.excerpt || site.description,
-      image: ogImage(ctx, site, [a.image]),
-      imageAlt: a.title,
-    }));
-  }
-  for (const item of gallery.items) {
-    const parts = [item.label];
-    if (item.caption) parts.push(excerpt(item.caption, DESCRIPTION_LENGTH));
-    if (item.chapterTitle) parts.push(`Иллюстрация к главе «${item.chapterTitle}»`);
-    const names = (item.characters ?? []).map((id) => characterName.get(id)).filter(Boolean);
-    if (names.length) parts.push(names.join(', '));
-    pages.push(briefPage(site, {
-      route: `gallery/${item.id}`,
-      heading: item.title,
-      kicker: 'Галерея',
+  const resolveLink = links(route);
+  const text = renderBlocks(parseBlocks(codexBodies.get(`${a.category}/${a.id}`) ?? '', { mode: 'article' }), {
+    headingOffset: 0, spoilers: 'static', spoilerLabel: (ref) => spoilerLabel(ref, book), resolveLink,
+  });
+  const meta = [a.region ? `Регион: ${attr(a.region)}` : '', a.danger?.raw ? `Опасность: ${attr(a.danger.raw)}` : ''].filter(Boolean).join(' · ');
+  const figure = a.image ? figureHtml(ctx, { image: a.image, title: a.title }, '', up) : null;
+  const sources = (a.sources ?? []).map((src) => {
+    const name = [src.label, src.title].filter(Boolean).join('. ');
+    const target = `read/${src.volume}/${src.chapter}`;
+    return `<li>${chapterRoutes.has(target) ? `<a href="${relativeHref(route, target)}">${attr(name)}</a>` : attr(name)}</li>`;
+  });
+  const backlinks = (a.backlinks ?? []).map((b) => `<li><a href="${relativeHref(route, `codex/${b.category}/${b.id}`)}">${attr(b.title)}</a></li>`);
+  const { prev, next } = neighbours;
+  const pager = `<nav class="pager" aria-label="Статьи раздела">${prev ? `<a rel="prev" href="${relativeHref(route, `codex/${prev.category}/${prev.id}`)}">← ${attr(prev.title)}</a>` : ''}<a href="${relativeHref(route, `codex/${a.category}`)}">${attr(category)}</a>${next ? `<a rel="next" href="${relativeHref(route, `codex/${next.category}/${next.id}`)}">${attr(next.title)} →</a>` : ''}</nav>`;
+  return {
+    route,
+    html: staticPage({
+      ...common,
+      description: a.excerpt || site.description,
+      jsonLd: [{
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: a.title,
+        url: `${site.url}s/${route}.html`,
+        inLanguage: 'ru',
+        ...(common.image ? { image: common.image } : {}),
+        isPartOf: { '@type': 'Book', name: site.title, url: site.url },
+      }],
+      body: `<article>
+${head}${a.aliases?.length ? `<p class="muted">Также: ${attr(a.aliases.join(', '))}</p>\n` : ''}${meta ? `<p class="meta">${meta}</p>\n` : ''}${figure ? `${figure}\n` : ''}<div class="text">
+${text}
+</div>
+${sources.length ? `<section>\n<h2>В книге</h2>\n<ul>${sources.join('')}</ul>\n</section>\n` : ''}${backlinks.length ? `<section>\n<h2>Упоминается в</h2>\n<ul>${backlinks.join('')}</ul>\n</section>\n` : ''}${pager}
+</article>
+${appBlock(site, route, up)}`,
+    }),
+  };
+}
+
+function categoryPage(site, category, articles, { book }) {
+  const route = `codex/${category.id}`;
+  const up = upFrom(route);
+  const row = (a) => `<li><a href="${relativeHref(route, `codex/${a.category}/${a.id}`)}">${attr(a.title)}</a>${a.unlockChapter
+    ? `<br><span class="muted">${attr(spoilerLabel(a.unlockChapter, book))}</span>`
+    : a.excerpt ? `<br><span class="muted">${attr(excerpt(a.excerpt, 160))}</span>` : ''}</li>`;
+  const groups = groupArticles(articles, category);
+  const list = groups.map((g) => `${g.group ? `<h2>${attr(g.group)}</h2>\n` : ''}<ul class="toc">${g.articles.map(row).join('')}</ul>`).join('\n');
+  return {
+    route,
+    html: staticPage({
+      site,
+      route,
+      title: category.title,
+      description: category.description ? `${category.description} Кодекс мира «${site.title}».` : `Кодекс мира «${site.title}»: ${category.title}.`,
+      image: site.socialImage ? `${site.url}${site.socialImage}` : null,
+      imageAlt: site.socialImageAlt ?? site.title,
+      type: 'website',
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Кодекс', route: 'codex' }, { name: category.title }],
+      body: `<p class="kicker">Кодекс</p>
+<h1>${attr(category.title)}</h1>
+${category.description ? `<p>${attr(category.description)}</p>\n` : ''}${list}
+${appBlock(site, route, up)}`,
+    }),
+  };
+}
+
+function codexHub(site, categories, counts) {
+  const route = 'codex';
+  const up = upFrom(route);
+  const items = categories.map((c) => `<li><a href="${relativeHref(route, `codex/${c.id}`)}">${attr(c.title)}</a> <span class="muted">· ${counts.get(c.id)}</span>${c.description ? `<br><span class="muted">${attr(c.description)}</span>` : ''}</li>`).join('');
+  return {
+    route,
+    html: staticPage({
+      site,
+      route,
+      title: 'Кодекс',
+      description: `Кодекс мира «${site.title}»: земли, народы, бестиарий, мифы и артефакты.`,
+      image: site.socialImage ? `${site.url}${site.socialImage}` : null,
+      imageAlt: site.socialImageAlt ?? site.title,
+      type: 'website',
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Кодекс' }],
+      body: `<h1>Кодекс</h1>
+<p>Энциклопедия мира Фрейдра: земли и народы, звери и чудовища, мифы, артефакты и учения.</p>
+<ul class="toc">${items}</ul>
+${appBlock(site, route, up)}`,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Галерея                                                              */
+/* ------------------------------------------------------------------ */
+
+function galleryPage(ctx, site, item, { characterName, chapterRoutes, book, links }) {
+  const route = `gallery/${item.id}`;
+  const up = upFrom(route);
+  const attrs = imageAttrs(ctx.imageManifest?.images, item.image);
+  const largest = attrs ? attrs.srcset.split(', ').at(-1).split(' ')[0] : null;
+  const picture = attrs ? `<figure><img src="${up}${largest}" srcset="${attrs.srcset.split(', ').map((part) => `${up}${part}`).join(', ')}" sizes="(min-width: 46rem) 43rem, 100vw" width="${attrs.width}" height="${attrs.height}" alt="${attr(item.title)}" decoding="async"></figure>\n` : '';
+  const chapter = item.volume !== undefined && item.chapter !== undefined ? `read/${item.volume}/${item.chapter}` : null;
+  const chapterInfo = chapter && chapterRoutes.get(chapter);
+  const names = (item.characters ?? []).filter((id) => characterName.has(id));
+  const parts = [item.label];
+  if (item.caption) parts.push(excerpt(item.caption, DESCRIPTION_LENGTH));
+  if (item.chapterTitle) parts.push(`Иллюстрация к главе «${item.chapterTitle}»`);
+  if (names.length) parts.push(names.map((id) => characterName.get(id)).join(', '));
+  const inline = (text) => renderInline(String(text ?? ''), { spoilers: 'static', spoilerLabel: (ref) => spoilerLabel(ref, book), resolveLink: links(route) });
+  return {
+    route,
+    html: staticPage({
+      site,
+      route,
+      title: item.title,
       description: parts.filter(Boolean).join(' · ') || site.description,
       image: ogImage(ctx, site, [item.image]),
       imageAlt: item.title,
-    }));
-  }
-  return pages;
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Галерея', route: 'gallery' }, { name: item.title }],
+      jsonLd: largest ? [{ '@context': 'https://schema.org', '@type': 'ImageObject', name: item.title, contentUrl: `${site.url}${largest}`, ...(item.caption ? { caption: excerpt(item.caption, DESCRIPTION_LENGTH) } : {}) }] : [],
+      body: `<article>
+<p class="kicker">Галерея${item.label ? ` · ${attr(item.label)}` : ''}</p>
+<h1>${attr(item.title)}</h1>
+${picture}${item.caption ? `<p>${inline(item.caption)}</p>\n` : ''}${chapterInfo ? `<p>Иллюстрация к главе: <a href="${relativeHref(route, chapter)}">${attr(chapterInfo)}</a></p>\n` : ''}${names.length ? `<p>Персонажи: ${names.map((id) => `<a href="${relativeHref(route, `characters/${id}`)}">${attr(characterName.get(id))}</a>`).join(', ')}</p>\n` : ''}</article>
+${appBlock(site, route, up)}`,
+    }),
+  };
+}
+
+function galleryHub(ctx, site, items) {
+  const route = 'gallery';
+  const up = upFrom(route);
+  const cards = items.map((item) => `<li><a href="${relativeHref(route, `gallery/${item.id}`)}">${thumb(ctx, item.image, up, item.title)}<span>${attr(item.title)}</span></a></li>`).join('');
+  return {
+    route,
+    html: staticPage({
+      site,
+      route,
+      title: 'Галерея',
+      description: `Арты «${site.title}»: сцены, персонажи, карты и обложки.`,
+      image: site.socialImage ? `${site.url}${site.socialImage}` : null,
+      imageAlt: site.socialImageAlt ?? site.title,
+      type: 'website',
+      breadcrumbs: [{ name: site.title, route: '' }, { name: 'Галерея' }],
+      body: `<h1>Галерея</h1>
+<ul class="cards">${cards}</ul>
+${appBlock(site, route, up)}`,
+    }),
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -423,13 +638,32 @@ function otherPages(ctx, site, { characters, codex, gallery }) {
  * Все страницы s/** и записи для sitemap.xml.
  * @returns {{ files: Record<string, string>, entries: { path: string, lastmod?: string, noindex?: boolean }[] }}
  */
-export function buildStaticPages(ctx, site, { book, bookBodies, characters, codex, gallery }) {
+export function buildStaticPages(ctx, site, { book, bookBodies, characters, codex, codexBodies, gallery }) {
   const galleryById = new Map(gallery.items.map((item) => [item.id, item]));
-  const links = linkResolver(characters, codex.articles.filter((a) => !a.draft));
+  const articles = codex.articles.filter((a) => !a.draft);
+  const links = linkResolver(characters, articles);
+  // Вышедшие главы: маршрут → «Глава 12. След взрослого» (ссылки из статей и галереи — только на них)
+  const chapterRoutes = new Map(book.volumes.flatMap((v) => v.chapters.filter(published).map((c) => [`read/${v.number}/${c.id}`, headingOf(c)])));
+  const byId = new Map(characters.map((c) => [c.id, c]));
+  const characterName = new Map(characters.map((c) => [c.id, c.name]));
+  const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
+  const counts = new Map(codex.categories.map((c) => [c.id, articles.filter((a) => a.category === c.id).length]));
+  const categories = codex.categories.filter((c) => counts.get(c.id) > 0);
+  const neighbours = (a) => {
+    const list = articles.filter((x) => x.category === a.category);
+    const i = list.indexOf(a);
+    return { prev: list[i - 1] ?? null, next: list[i + 1] ?? null };
+  };
   const pages = [
     tocPage(site, book),
     ...chapterPages(ctx, site, { book, bookBodies, galleryById, links }),
-    ...otherPages(ctx, site, { characters, codex, gallery }),
+    charactersHub(ctx, site, characters),
+    ...characters.map((c) => characterPage(ctx, site, c, { book, byId, links })),
+    codexHub(site, categories, counts),
+    ...categories.map((c) => categoryPage(site, c, articles.filter((a) => a.category === c.id), { book })),
+    ...articles.map((a) => articlePage(ctx, site, a, { book, codexBodies, categoryTitle, links, chapterRoutes, neighbours: neighbours(a) })),
+    galleryHub(ctx, site, gallery.items),
+    ...gallery.items.map((item) => galleryPage(ctx, site, item, { characterName, chapterRoutes, book, links })),
   ];
   const files = {};
   const entries = [];

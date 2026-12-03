@@ -153,12 +153,12 @@ export function renderInline(text, options = {}) {
   let html = applyEmphasis(escapeHtml(source));
   // ||sp:45|текст|| — скрыто до главы 45 (решает src/ui/spoiler-gates.js по прогрессу читателя);
   // ||текст|| — обычный спойлер, открывается нажатием.
-  // spoilers: 'static' — для страниц, которые видят все (s/**): вместо закрытого — только плашка
-  // spoilerLabel(ref) без текста; обычный спойлер размыт и открывается фокусом (CSS, без скриптов).
+  // spoilers: 'static' — для страниц, которые видят все (s/**) и поисковики: любой спойлер — плашка
+  // без текста (закрытый — spoilerLabel(ref), обычный — «Спойлер»), чтобы он не попал в сниппет поиска.
   if (spoilers === 'static') {
     const label = options.spoilerLabel ?? (() => 'Скрыто');
     html = html.replace(/\|\|sp:([0-9a-z/]{1,16})\|(?=\S)([\s\S]*?\S)\|\|/gi, (_, ref) => `<span class="sp-locked">${escapeHtml(label(ref))}</span>`);
-    html = html.replace(/\|\|(?=\S)([\s\S]*?\S)\|\|/g, '<span class="sp" tabindex="0">$1</span>');
+    html = html.replace(/\|\|(?=\S)([\s\S]*?\S)\|\|/g, '<span class="sp-locked">Спойлер</span>');
     return html.replace(/\u0000(\d+)\u0000/g, (_, index) => tokens[Number(index)]);
   }
   html = html.replace(/\|\|sp:([0-9a-z/]{1,16})\|(?=\S)([\s\S]*?\S)\|\|/gi, (_, ref, content) => (spoilers

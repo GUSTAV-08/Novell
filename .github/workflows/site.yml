@@ -12,6 +12,11 @@ on:
     # через 4 минуты после каждой четверти часа: в начале часа у GitHub очередь из чужих запусков
     - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
+    inputs:
+      telegram_test:
+        description: 'Проверочное сообщение в Telegram-канал (бот настроен?)'
+        type: boolean
+        default: false
 
 # Запуски идут по очереди: идущий не отменяется, ожидающий заменяется более новым
 concurrency:
@@ -32,6 +37,7 @@ jobs:
     outputs:
       deploy: ${{ steps.autobuild.outputs.deploy }}
       sha: ${{ steps.autobuild.outputs.sha }}
+      announce: ${{ steps.autobuild.outputs.announce }} # новые главы для анонса (JSON) или пусто
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,3 +83,16 @@ jobs:
       - name: Выложить на GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+      # Telegram-канал и IndexNow (Яндекс, Bing) — когда страницы новых глав уже на сайте.
+      # Токен бота — секрет TELEGRAM_BOT_TOKEN, закрытый канал — переменная TELEGRAM_CHAT_ID (админка, блок «Telegram»).
+      # Сбой анонса (нет токена, бот не админ канала, нет сети) не роняет выкладку: предупреждение в отчёте.
+      # Ручной запуск с галочкой telegram_test шлёт проверочное сообщение, если объявлять нечего.
+      - name: Анонсы новых глав
+        if: needs.build.outputs.announce != '' || inputs.telegram_test
+        continue-on-error: true
+        run: node tools/announce.mjs
+        env:
+          ANNOUNCE: ${{ needs.build.outputs.announce }}
+          TELEGRAM_TEST: ${{ inputs.telegram_test }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}

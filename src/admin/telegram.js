@@ -45,8 +45,9 @@ export function telegramCard(ctx) {
         <li>В Telegram откройте <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather ↗</a>, отправьте <code>/newbot</code> и придумайте боту имя — в ответ придёт токен вида <code>123456789:AA…</code>.</li>
         <li>Добавьте бота в администраторы канала с правом публиковать сообщения.</li>
         <li>Сохраните токен в GitHub: <a href="${webUrl}/settings/secrets/actions/new" target="_blank" rel="noopener">новый секрет Actions ↗</a> с именем <code>TELEGRAM_BOT_TOKEN</code>. Больше токен никуда не вставляйте — он даёт полный доступ к боту.</li>
+        <li>Проверьте: <a href="${webUrl}/actions/workflows/site.yml" target="_blank" rel="noopener">Actions → «Сайт» ↗</a> → Run workflow → отметьте «Проверочное сообщение в Telegram» — бот напишет в канал (его увидят подписчики; сообщение можно удалить). Итог — в отчёте запуска.</li>
       </ol>
-      <p class="adm-hint">После выкладки каждой новой главы бот опубликует анонс: название, отрывок без спойлеров и ссылку. Черновики и запланированные главы не анонсируются, пока не выйдут, — пробную главу можно сохранить черновиком. Уже вышедшие главы бот не повторяет. Закрытый канал без публичной ссылки: оставьте поле «Канал» пустым и задайте <a href="${webUrl}/settings/variables/actions/new" target="_blank" rel="noopener">переменную Actions ↗</a> <code>TELEGRAM_CHAT_ID</code> — id канала вида <code>-100…</code>.</p>
+      <p class="adm-hint">После выкладки каждой новой главы бот опубликует анонс: название, отрывок без спойлеров и ссылку. Черновики и запланированные главы не анонсируются, пока не выйдут, — пробную главу можно сохранить черновиком. Уже вышедшие главы бот не повторяет. Анонсы уходят, только когда сайт выкладывается через GitHub Actions (блок «Выкладка сайта»). Закрытый канал без публичной ссылки: оставьте поле «Канал» пустым и задайте <a href="${webUrl}/settings/variables/actions/new" target="_blank" rel="noopener">переменную Actions ↗</a> <code>TELEGRAM_CHAT_ID</code> — id канала вида <code>-100…</code>.</p>
     </section>`;
 }
 

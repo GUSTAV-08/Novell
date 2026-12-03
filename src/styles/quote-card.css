@@ -1,0 +1,127 @@
+/* Окно карточки-цитаты (src/ui/quote-card.js) */
+.quote-dialog {
+  width: min(100% - 2rem, 46rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-deep);
+}
+
+.quote-dialog::backdrop {
+  background: rgb(5 7 10 / 0.75);
+}
+
+.quote-dialog-inner {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.quote-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quote-dialog-head h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+}
+
+.quote-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.quote-preview canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 58vh;
+  max-height: 58dvh;
+  border-radius: 3px;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.8);
+}
+
+.quote-preview[data-format='post'] canvas {
+  width: 100%;
+}
+
+.quote-note {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: var(--fs-small);
+}
+
+.quote-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quote-option-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.quote-actions .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+/* Меню выделенного текста в читалке */
+.sel-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 70;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-raised);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-round);
+  box-shadow: var(--shadow-deep);
+}
+
+.sel-menu[hidden] {
+  display: none;
+}
+
+.sel-menu button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-small);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-round);
+  cursor: pointer;
+}
+
+.sel-menu button:hover,
+.sel-menu button:focus-visible {
+  color: var(--obsidian);
+  background: var(--accent);
+}
+
+.sel-menu .icon {
+  width: 1.1em;
+  height: 1.1em;
+}

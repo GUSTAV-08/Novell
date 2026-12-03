@@ -11,6 +11,11 @@ import { formatChapterHeading } from '../lib/book.js';
 import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter } from '../lib/reader.js';
 import { icons, emblem, divider } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
+import { attachSelectionMenu } from '../ui/selection-menu.js';
+import { openQuoteCard } from '../ui/quote-card.js';
+import { toast } from '../ui/toast.js';
+import { addBookmark } from '../lib/bookmarks.js';
+import { shareUrl } from '../lib/share.js';
 
 /** Роутер не трогает прокрутку: читалка сама возвращает к нужному абзацу. */
 export const manageScroll = true;
@@ -140,7 +145,12 @@ function notFound(root, params) {
 /* ------------------------------------------------------------------ */
 
 export async function mount(root, { params, query }) {
-  const [book] = await Promise.all([getJSON('book'), loadStyle('src/styles/views/reader.css'), loadImageManifest()]);
+  const [book] = await Promise.all([
+    getJSON('book'),
+    loadStyle('src/styles/views/reader.css'),
+    loadStyle('src/styles/quote-card.css'),
+    loadImageManifest(),
+  ]);
   const at = locateChapter(book, params.volume, params.chapter);
   if (!at) {
     notFound(root, params);
@@ -164,6 +174,7 @@ export async function mount(root, { params, query }) {
         <a class="reader-home" href="#/" aria-label="На главную">${raw(emblem)}</a>
         <a class="reader-toc-link" href="#/read" aria-label="Оглавление">${raw(icons.list)}<span>Оглавление</span></a>
         <p class="reader-bar-title">${hasTitle ? html`<b>${chapter.label}.</b> ${chapter.title}` : html`<b>${chapter.label}</b>`}</p>
+        <button class="icon-button" type="button" data-bookmark-here aria-label="Закладка на этом месте" title="Закладка на этом месте">${raw(icons.bookmark)}</button>
         <button class="icon-button" type="button" data-open-settings aria-label="Оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
         <div class="reader-progress" aria-hidden="true"></div>
       </header>
@@ -263,6 +274,12 @@ export async function mount(root, { params, query }) {
     if (!(target && scrollToParagraph(target))) window.scrollTo(0, 0);
     offsets = null;
   };
+  // Переход из закладки или по ссылке на абзац: ненадолго подсвечиваем его
+  if (query.p !== undefined) {
+    const marked = textEl.querySelector(`:scope > [data-i="${Number(query.p)}"]`);
+    marked?.classList.add('is-target');
+    setTimeout(() => marked?.classList.remove('is-target'), 2600);
+  }
   restore();
   document.fonts?.ready.then(() => {
     offsets = null;
@@ -414,10 +431,33 @@ export async function mount(root, { params, query }) {
     if (action) go(action);
   }, { passive: true });
 
+  /* ---------- Закладки и карточки-цитаты ---------- */
+  const bookmark = ({ text, p }) => {
+    store().set('bookmarks', addBookmark(store().get('bookmarks'), { volume: volume.number, chapter: chapter.id, p, text }));
+    store().flush();
+    toast('Сохранено в закладки. Все закладки — в оглавлении, «Мои закладки».');
+  };
+  const detachSelection = attachSelectionMenu(textEl, {
+    onBookmark: bookmark,
+    onQuote: ({ text }) => openQuoteCard({
+      quote: text,
+      heading,
+      shareUrl: shareUrl(location.href, `#/read/${volume.number}/${chapter.id}`),
+      fileBase: `${volume.number}-${chapter.id}`,
+    }),
+  });
+  root.querySelector('[data-bookmark-here]').addEventListener('click', () => {
+    const p = currentParagraph();
+    const paragraph = textEl.querySelector(`:scope > [data-i="${p}"]`);
+    const snippet = (paragraph?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    bookmark({ p, text: snippet.length > 220 ? `${snippet.slice(0, 220).replace(/\s+\S*$/, '')}…` : snippet });
+  });
+
   // Следующую главу загружаем заранее — переход будет мгновенным.
   if (at.next) getText(at.next.chapter.file, at.next.chapter.hash).catch(() => {});
 
   return () => {
+    detachSelection();
     save();
     store().flush();
     clearTimeout(saveTimer);

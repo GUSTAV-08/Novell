@@ -765,3 +765,14 @@
   justify-content: center;
   margin: var(--space-4) 0 var(--space-5);
 }
+
+/* Абзац, к которому перешли из закладки (#/read/1/12?p=40) */
+.chapter-text > [data-i] {
+  transition: background-color 1.2s ease;
+}
+
+.chapter-text > .is-target {
+  background-color: rgb(194 163 107 / 0.16);
+  border-radius: 3px;
+  box-shadow: 0 0 0 0.35em rgb(194 163 107 / 0.16);
+}

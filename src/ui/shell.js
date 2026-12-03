@@ -22,6 +22,7 @@ const SECTION_OF_ROUTE = {
   gallery: 'gallery',
   'gallery-item': 'gallery',
   settings: 'settings',
+  bookmarks: 'read',
 };
 
 const KIND_LABEL = { character: 'Персонаж', codex: 'Кодекс', chapter: 'Глава' };

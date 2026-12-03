@@ -26,6 +26,7 @@ const routes = [
   { name: 'gallery', pattern: '/gallery', load: page('gallery') },
   { name: 'gallery-item', pattern: '/gallery/:id', load: page('gallery') },
   { name: 'settings', pattern: '/settings', load: page('settings') },
+  { name: 'bookmarks', pattern: '/bookmarks', load: page('bookmarks') },
   { name: 'admin', pattern: '/admin', load: admin },
   { name: 'admin-section', pattern: '/admin/:section', load: admin },
   { name: 'admin-item', pattern: '/admin/:section/:a', load: admin },

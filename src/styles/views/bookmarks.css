@@ -1,0 +1,94 @@
+/* «Мои закладки» */
+.bookmarks-group {
+  margin-top: var(--space-6);
+}
+
+.bookmarks-group h2 {
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-h3);
+}
+
+.bookmarks-group h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.bookmarks-group h2 a:hover {
+  color: var(--accent-strong);
+}
+
+.bookmarks-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookmark {
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent-line);
+  border-radius: var(--radius-2);
+}
+
+.bookmark-text {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: var(--fs-body);
+  font-style: italic;
+  line-height: var(--lh-text);
+}
+
+.bookmark-text p {
+  margin: 0;
+}
+
+.bookmark-meta {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.bookmark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+
+.btn-small {
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  font-size: var(--fs-small);
+}
+
+.btn-small .icon {
+  width: 1.05em;
+  height: 1.05em;
+}
+
+.btn-quiet {
+  color: var(--text-muted);
+  border-color: transparent;
+}
+
+.bookmarks-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.bookmarks-export .icon {
+  width: 1.05em;
+  height: 1.05em;
+}

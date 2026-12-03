@@ -154,6 +154,7 @@ export async function mount(root) {
       <section class="settings-group" aria-labelledby="reading-title">
         <h2 id="reading-title">Чтение</h2>
         <p>Шрифт, размер текста и тема страницы настраиваются прямо в читалке. Место, где вы остановились, запоминается в каждой главе.</p>
+        <p>Сохранённые места и цитаты — в разделе <a href="#/bookmarks">«Мои закладки»</a>.</p>
         <p><button class="btn" type="button" data-reset-progress>Сбросить прогресс чтения</button></p>
         <p class="settings-status" data-progress-status role="status" aria-live="polite"></p>
       </section>

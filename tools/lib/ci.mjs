@@ -1,0 +1,63 @@
+/**
+ * Чистая логика автосборки на GitHub Actions (tools/autobuild.mjs, tools/pages.mjs).
+ * Покрыта тестами в tests/ci.test.mjs.
+ */
+import { hasPublishTime } from '../../src/lib/news.js';
+
+/** Что сборка генерирует и что бот имеет право коммитить. content/ — только автор. */
+export const GENERATED_PATHS = ['data', 's', 'sitemap.xml', 'feed.xml', 'index.html', 'sw.js', 'assets/img', 'assets/og'];
+
+/** Что не выкладывается на сайт (по первой папке пути). */
+export const SITE_EXCLUDE = ['.git', '.github', 'node_modules', 'art', 'tests', 'tools', 'docs', '_site'];
+
+export function isSiteFile(file) {
+  return !SITE_EXCLUDE.includes(String(file).split('/')[0]);
+}
+
+const chapterKeys = (book) => new Set((book?.volumes ?? []).flatMap((v) => (v.chapters ?? []).map((c) => `${v.number}/${c.id}`)));
+
+/** Арты, которые обработаны заново: новые и с другим отпечатком (удалённые — нет). */
+export function processedImages(before, after) {
+  return Object.keys(after ?? {}).filter((id) => before?.[id]?.fp !== after[id].fp);
+}
+
+/**
+ * Сообщение коммита бота: «Публикация по расписанию: Глава 74. Тайна», «Картинки: обработан арт scenes/x»,
+ * иначе «Автосборка: обновлены индексы». По расписанию — только главы со временем выхода.
+ */
+export function commitMessage({ beforeBook, afterBook, images = [] }) {
+  const parts = [];
+  if (beforeBook) {
+    const known = chapterKeys(beforeBook);
+    const published = (afterBook?.volumes ?? []).flatMap((v) => (v.chapters ?? [])
+      .filter((c) => !known.has(`${v.number}/${c.id}`) && hasPublishTime(c.publishedAt))
+      .map((c) => (c.title ? `${c.label}. ${c.title}` : c.label)));
+    if (published.length) parts.push(`Публикация по расписанию: ${published.join('; ')}`);
+  }
+  if (images.length === 1) parts.push(`Картинки: обработан арт ${images[0]}`);
+  else if (images.length > 1) parts.push(`Картинки: обработано артов: ${images.length}`);
+  return parts.length ? parts.join(' · ') : 'Автосборка: обновлены индексы';
+}
+
+const SWITCH_SOURCE = 'Сайт пока выкладывается из ветки, поэтому автоматические коммиты (расписание, арты) '
+  + 'на него не попадают. Один раз переключите: Settings → Pages → Build and deployment → Source → GitHub Actions.';
+
+/**
+ * Выкладывать ли сайт. buildType — источник Pages ('workflow' | 'legacy' | null, если не узнали);
+ * headDeployed — была ли уже попытка выложить текущий main (true | false | null).
+ */
+export function deployDecision({ event, committed, buildType, headDeployed }) {
+  if (buildType !== null && buildType !== undefined && buildType !== 'workflow') return { deploy: false, note: SWITCH_SOURCE };
+  if (event !== 'schedule') return { deploy: true, note: '' };
+  if (committed) return { deploy: true, note: '' };
+  if (headDeployed === false) return { deploy: true, note: 'Текущий main ещё не выкладывался — выкладываю.' };
+  if (headDeployed === null || headDeployed === undefined) {
+    return { deploy: false, note: 'Не удалось узнать, выкладывался ли текущий main, — пропускаю: выложится при следующем изменении или вручную (Run workflow).' };
+  }
+  return { deploy: false, note: 'Изменений нет, сайт уже выложен.' };
+}
+
+/** Падает запуск по push и вручную; по расписанию — нет, иначе письмо каждые 15 минут. */
+export function shouldFail({ event }) {
+  return event !== 'schedule';
+}

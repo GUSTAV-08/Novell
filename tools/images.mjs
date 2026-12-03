@@ -4,6 +4,7 @@
  *
  *   npm install      — один раз (ставит sharp)
  *   npm run images   — обработать новые и изменённые картинки
+ *   node tools/images.mjs --check — только проверить, всё ли обработано (без sharp; код 1 — нет)
  *
  * Для каждой картинки делается несколько ширин (srcset), крошечное превью для плавной
  * подгрузки, основной цвет и карточка 1200×630 для превью ссылок в соцсетях (assets/og/*.jpg).
@@ -13,7 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { planWidths, imageIdFromPath, profileFor, socialCardPlan, SOCIAL_CARD, fingerprintSalt } from '../src/lib/imageplan.js';
+import {
+  planWidths, imageIdFromPath, profileFor, socialCardPlan, SOCIAL_CARD, fingerprintSalt, staleImages,
+} from '../src/lib/imageplan.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ART = path.join(ROOT, 'art');
@@ -22,12 +25,18 @@ const OG_OUT = path.join(ROOT, SOCIAL_CARD.dir);
 const MANIFEST = path.join(ROOT, 'data/images.json');
 const DERIVED = path.join(ART, '_derived.json');
 
+const CHECK = process.argv.includes('--check');
+
+// sharp нужен только для обработки: проверка (--check) и запуск без изменений обходятся без него
 let sharp;
-try {
-  ({ default: sharp } = await import('sharp'));
-} catch {
-  console.error('Не найден пакет sharp. Выполните один раз «npm install» и повторите «npm run images».');
-  process.exit(1);
+async function loadSharp() {
+  if (sharp) return;
+  try {
+    ({ default: sharp } = await import('sharp'));
+  } catch {
+    console.error('Не найден пакет sharp. Выполните один раз «npm install» и повторите «npm run images».');
+    process.exit(1);
+  }
 }
 
 function walk(dir, base = '') {
@@ -38,6 +47,14 @@ function walk(dir, base = '') {
 }
 
 const sha1 = (data) => crypto.createHash('sha1').update(data).digest('hex').slice(0, 10);
+
+/** Отпечатки оригиналов (fp в data/images.json): байты файла + параметры обработки. */
+function fingerprints(sources) {
+  return sources.map((source) => ({
+    id: source.id,
+    fp: sha1(Buffer.concat([fs.readFileSync(source.file), Buffer.from(fingerprintSalt(profileFor(source.id), source.crop))])),
+  }));
+}
 
 function collectSources() {
   const sources = new Map();
@@ -109,6 +126,7 @@ async function processImage(source, fingerprint) {
 }
 
 const ogExists = (id) => fs.existsSync(path.join(OG_OUT, `${id}.jpg`));
+const widthExists = (id, width) => fs.existsSync(path.join(OUT, `${id}-${width}.webp`));
 
 const { sources, errors } = collectSources();
 if (errors.length) {
@@ -117,25 +135,37 @@ if (errors.length) {
 }
 
 const previous = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')).images ?? {} : {};
+const entries = fingerprints(sources);
+const fingerprintOf = new Map(entries.map((entry) => [entry.id, entry.fp]));
+const stale = new Set(staleImages(entries, previous, widthExists, ogExists));
+
+if (CHECK) {
+  if (!stale.size) {
+    console.log(`✓ Все картинки обработаны (${sources.length}).`);
+    process.exit(0);
+  }
+  console.log(`Не обработано картинок: ${stale.size}.`);
+  for (const id of stale) console.log(`  • ${id}${fingerprintOf.has(id) ? '' : ' — оригинала больше нет, убрать с сайта'}`);
+  console.log('Обработать: npm run images (на GitHub это делает автосборка).');
+  process.exit(1);
+}
+
+if (stale.size) await loadSharp();
 const images = {};
 let processed = 0;
 for (const source of sources) {
-  const profile = profileFor(source.id);
-  const fingerprint = sha1(Buffer.concat([
-    fs.readFileSync(source.file),
-    Buffer.from(fingerprintSalt(profile, source.crop)),
-  ]));
+  const fingerprint = fingerprintOf.get(source.id);
   const old = previous[source.id];
-  const outputsExist = old?.widths?.every((w) => fs.existsSync(path.join(OUT, `${source.id}-${w}.webp`)));
-  if (old && old.fp === fingerprint && outputsExist) {
+  if (!stale.has(source.id)) {
     images[source.id] = old;
-    // Карточки для соцсетей появились позже ширин — досоздаём, не перекодируя остальное
-    const wantsCard = socialCardPlan(source.id, old.w, old.h) !== null;
-    if (wantsCard && !(old.og && ogExists(source.id))) {
-      const base = await pipelineFor(source).toBuffer();
-      if (await socialCard(source, base, old.w, old.h)) images[source.id] = { ...old, og: true };
-      console.log(`  ✓ ${source.id}: карточка для соцсетей`);
-    }
+    continue;
+  }
+  if (old && old.fp === fingerprint && old.widths?.every((w) => widthExists(source.id, w))) {
+    // Ширины на месте, нет только карточки для соцсетей (они появились позже) — досоздаём, не перекодируя остальное
+    images[source.id] = old;
+    const base = await pipelineFor(source).toBuffer();
+    if (await socialCard(source, base, old.w, old.h)) images[source.id] = { ...old, og: true };
+    console.log(`  ✓ ${source.id}: карточка для соцсетей`);
     continue;
   }
   images[source.id] = await processImage(source, fingerprint);

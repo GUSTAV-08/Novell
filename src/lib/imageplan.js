@@ -59,3 +59,22 @@ export function socialCardPlan(id, width, height) {
   if (id.split('/')[0] === 'ui') return null;
   return { fit: width / height >= 1.6 ? 'cover' : 'contain' };
 }
+
+/**
+ * Какие арты ещё не обработаны (npm run images что-то изменит): новые, изменённые (другой отпечаток),
+ * без файлов какой-либо ширины, без карточки для соцсетей (если передан cardExists), а также
+ * удалённые из art/ — их записи и файлы надо убрать. Без sharp: хватает отпечатков и наличия файлов.
+ *   entries — [{ id, fp }] по текущим оригиналам; previous — images из data/images.json;
+ *   outputExists(id, width) и cardExists(id) — есть ли файл на диске.
+ */
+export function staleImages(entries, previous, outputExists, cardExists = null) {
+  const stale = [];
+  for (const { id, fp } of entries) {
+    const old = previous[id];
+    const fresh = old && old.fp === fp && Array.isArray(old.widths) && old.widths.every((width) => outputExists(id, width));
+    const card = !cardExists || socialCardPlan(id, old?.w, old?.h) === null || (old?.og === true && cardExists(id));
+    if (!fresh || !card) stale.push(id);
+  }
+  const current = new Set(entries.map((entry) => entry.id));
+  return [...stale, ...Object.keys(previous).filter((id) => !current.has(id))];
+}

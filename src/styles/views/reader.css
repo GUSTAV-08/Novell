@@ -939,3 +939,28 @@
   color: var(--text-muted);
   font-size: var(--fs-small);
 }
+
+/* ---------- Скачать том (EPUB, FB2) ---------- */
+.toc-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.toc-download-hint,
+.toc-download-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.toc-download-status:empty {
+  display: none;
+}
+
+.toc-download-status {
+  color: var(--accent-strong);
+}

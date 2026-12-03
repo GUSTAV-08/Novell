@@ -68,6 +68,12 @@ function volumeSection(volume, progress, currentKey, fresh) {
           <p>${status}: ${total} ${plural(total, ['глава', 'главы', 'глав'])}, ${readingTime(volume.words)}.</p>
           <p>${done ? `Прочитано ${done} из ${total}.` : 'Вы ещё не начинали этот том.'}</p>
           <div class="toc-volume-bar" aria-hidden="true"><span style="transform: scaleX(${total ? done / total : 0})"></span></div>
+          <div class="toc-download">
+            <button class="btn btn-small" type="button" data-ebook="fb2" data-volume="${volume.number}">${raw(icons.download)}Скачать ${volume.title} (.fb2)</button>
+            <button class="btn btn-small" type="button" data-ebook="epub" data-volume="${volume.number}">${raw(icons.download)}Скачать ${volume.title} (.epub)</button>
+            <p class="toc-download-hint">FB2 — для PocketBook и FBReader, EPUB — для Kindle (через «Send to Kindle»), Apple Books и Google Play Книг. Книга собирается прямо на устройстве.</p>
+            <p class="toc-download-status" role="status" aria-live="polite"></p>
+          </div>
         </div>
       </div>
       <ol class="rows toc-list">
@@ -102,6 +108,30 @@ export async function mount(root) {
       ${book.volumes.map((volume) => volumeSection(volume, progress, currentKey, fresh))}
       <p class="toc-empty" hidden>Таких глав нет. Попробуйте номер или другое слово из названия.</p>
     </div>`);
+
+  // Скачать том для электронной читалки: сборщик загружается только по нажатию
+  root.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-ebook]');
+    if (!button || button.getAttribute('aria-disabled') === 'true') return;
+    const volume = book.volumes.find((v) => v.number === Number(button.dataset.volume));
+    const status = button.closest('.toc-download').querySelector('.toc-download-status');
+    const buttons = button.closest('.toc-download').querySelectorAll('[data-ebook]');
+    buttons.forEach((b) => b.setAttribute('aria-disabled', 'true'));
+    status.textContent = 'Собираем книгу…';
+    try {
+      const { buildVolumeFile, saveFile } = await import('../ui/ebook-export.js');
+      const { blob, name, missingImages } = await buildVolumeFile(volume, button.dataset.ebook, { onProgress: (text) => { status.textContent = text; } });
+      saveFile(blob, name);
+      status.textContent = `Готово: файл ${name}, ${(blob.size / 1048576).toLocaleString('ru', { maximumFractionDigits: 1 })} МБ.${missingImages ? ' Часть иллюстраций без сети не загрузилась — книга собрана без них.' : ''}`;
+    } catch (error) {
+      console.error(error);
+      status.textContent = navigator.onLine === false
+        ? 'Без сети книга собирается только из сохранённых глав: скачайте книгу в «Настройках» → «Чтение без интернета», пока есть связь.'
+        : 'Не получилось собрать книгу. Попробуйте ещё раз.';
+    } finally {
+      buttons.forEach((b) => b.removeAttribute('aria-disabled'));
+    }
+  });
 
   const input = root.querySelector('#toc-filter');
   const rows = [...root.querySelectorAll('.toc-list li')];

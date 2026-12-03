@@ -101,3 +101,46 @@ test('EPUB: mimetype первым, OPF, оглавление, главы XHTML',
   assert.match(chapter, /<hr class="break"\/>/);
   assert.ok(byName['OEBPS/images/img-art.jpg']);
 });
+
+test('том собирается в Node из data/ и content/: EPUB с mimetype первым, FB2 с главами', async () => {
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const ROOT = new URL('..', import.meta.url).pathname;
+  const { epub, fb2, name } = await buildVolumeFiles({ root: ROOT, volume: 1 });
+  const files = readZip(epub);
+  assert.equal(files[0].name, 'mimetype');
+  assert.equal(text(files[0].data), 'application/epub+zip');
+  assert.ok(files.some((f) => f.name.endsWith('cover.jpg')), 'обложка тома');
+  assert.ok(files.some((f) => /img-.*\.jpg$/.test(f.name)), 'иллюстрации из глав');
+  assert.ok(fb2.startsWith('<?xml'));
+  assert.ok(fb2.includes('<FictionBook'));
+  // обязательные элементы FictionBook 2.0: без них часть читалок не открывает файл
+  const description = fb2.slice(fb2.indexOf('<description>'), fb2.indexOf('</description>'));
+  for (const tag of ['<title-info>', '<genre>', '<author>', '<book-title>', '<lang>', '<document-info>', '<date', '<id>', '<version>']) {
+    assert.ok(description.includes(tag), `FB2: ${tag}`);
+  }
+  const book = JSON.parse(await (await import('node:fs')).promises.readFile(`${ROOT}data/book.json`, 'utf8'));
+  const chapters = book.volumes.find((v) => v.number === 1).chapters.length;
+  assert.ok((fb2.match(/<section>/g) ?? []).length >= chapters, 'все главы тома');
+  assert.equal(name, 'khroniki-freydra-tom-1', 'имя как при скачивании с сайта');
+});
+
+test('проверка XML на корректность сама ловит типичные поломки', async () => {
+  const { xmlProblems } = await import('./helpers/xml.mjs');
+  assert.deepEqual(xmlProblems('<?xml version="1.0"?>\n<a x="1"><b/>Текст &amp; &#171;<!-- c --></a>'), []);
+  assert.ok(xmlProblems('<a><b></a></b>').length, 'перепутанный порядок');
+  assert.ok(xmlProblems('<a>Том & глава</a>').length, 'голый &');
+  assert.ok(xmlProblems('<a>1 < 2</a>').length, 'голый <');
+  assert.ok(xmlProblems('<a title="Огонь & лёд"/>').length, '& в атрибуте');
+  assert.ok(xmlProblems('<a>').length, 'не закрыт');
+  assert.ok(xmlProblems('<a/><b/>').length, 'два корня');
+});
+
+test('книги тома — корректный XML: каждый документ EPUB и весь FB2', async () => {
+  const { xmlProblems } = await import('./helpers/xml.mjs');
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const { epub, fb2 } = await buildVolumeFiles({ root: new URL('..', import.meta.url).pathname, volume: 1 });
+  const documents = readZip(epub).filter((f) => /\.(xhtml|opf|ncx|xml)$/.test(f.name));
+  assert.ok(documents.length > 10);
+  for (const doc of documents) assert.deepEqual(xmlProblems(text(doc.data)), [], doc.name);
+  assert.deepEqual(xmlProblems(fb2), [], 'FB2');
+});

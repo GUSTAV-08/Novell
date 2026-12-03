@@ -12,6 +12,7 @@ import {
   prepareArt, imageFiles, deferredRemovals, takenImageIds, extensionOf, ART_FOLDERS, MAX_UPLOAD, webpSupported,
 } from './imaging.js';
 import { input, select, readForm, thumb, runPublish, guardUnsaved } from './ui.js';
+import { loadDeployStatus, branchWarning } from './deploy.js';
 
 const GALLERY_PATH = 'content/gallery/gallery.json';
 
@@ -88,6 +89,7 @@ function editor(ctx, id) {
           <input class="field adm-file" id="adm-art-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" ${needsFile && !item ? 'required' : ''}>
           <p class="adm-hint">JPG, PNG или WebP до ${MAX_UPLOAD / 1048576} МБ. Сайт сам сделает лёгкие версии для телефонов и карточку для соцсетей.</p>
           <p class="adm-hint" data-webp hidden>Этот браузер не умеет сохранять WebP (так ведёт себя Safari): картинку подготовит сервер после публикации — это 2–3 минуты.</p>
+          <p class="adm-warn" data-deploy-warning hidden></p>
         </div>
         ${item ? '' : select({ name: 'folder', label: 'Папка', value: 'scenes', options: ART_FOLDERS })}
       </div>
@@ -124,7 +126,13 @@ function editor(ctx, id) {
   let objectUrl = null;
   let dirty = false;
 
-  webpSupported().then((ok) => { form.querySelector('[data-webp]').hidden = ok; });
+  webpSupported().then(async (ok) => {
+    form.querySelector('[data-webp]').hidden = ok;
+    if (ok || (await loadDeployStatus(ctx)).kind !== 'branch') return;
+    const warning = form.querySelector('[data-deploy-warning]');
+    warning.innerHTML = String(branchWarning(ctx, 'картинка'));
+    warning.hidden = false;
+  });
   form.addEventListener('input', (event) => {
     dirty = true;
     if (event.target === idInput) idTouched = true;

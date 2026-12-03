@@ -813,6 +813,7 @@
   gap: var(--space-2);
 }
 
+.adm-deploy,
 .adm-comments,
 .adm-stats {
   display: grid;
@@ -820,14 +821,21 @@
   margin-bottom: var(--space-5);
 }
 
+.adm-deploy h2,
 .adm-comments h2,
 .adm-stats h2 {
   margin: 0;
   font-size: var(--fs-h3);
 }
 
-.adm-stats p {
+.adm-stats p,
+.adm-deploy p {
   margin: 0;
+}
+
+.adm-deploy [data-kind="branch"],
+.adm-deploy [data-kind="behind"] {
+  color: #e0c58f;
 }
 
 /* «Не учитывать мои визиты»: флажок у первой строки, пояснение — мельче, под текстом */

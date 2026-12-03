@@ -43,6 +43,7 @@ const SHELL = [
   'src/lib/bookmarks.js',
   'src/lib/characters.js',
   'src/lib/codex.js',
+  'src/lib/deploy-status.js',
   'src/lib/ebook.js',
   'src/lib/frontmatter.js',
   'src/lib/gallery.js',
@@ -241,7 +242,8 @@ self.addEventListener('fetch', (event) => {
   if (!isLocal(url)) return;
   const path = relPath(url);
 
-  if (path === 'sw.js') return;
+  // deploy.json — что сейчас выложено (для админки): только из сети, никогда из кэша
+  if (path === 'sw.js' || path === 'deploy.json') return;
   if (path.startsWith('s/')) {
     event.respondWith(fetch(request).catch(() => shareRedirect(path)));
     return;

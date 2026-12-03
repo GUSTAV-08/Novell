@@ -7,6 +7,7 @@ import {
   toPublishedAt, splitPublishedAt,
 } from './authoring.js';
 import { parsePublishDate, describeNext } from '../lib/news.js';
+import { loadDeployStatus, branchWarning } from './deploy.js';
 import {
   input, select, checkbox, textarea, readForm, renderPreview, wordStats, insertAtCursor, drafts, draftBanner,
   runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions, spoilerPicker, bindSpoilerPicker,
@@ -127,6 +128,7 @@ function editor(ctx, target) {
         ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
       </div>
       <p class="adm-hint adm-schedule" data-schedule aria-live="polite"></p>
+      <p class="adm-warn" data-deploy-warning hidden></p>
       <div class="adm-text-tools">
         <label class="adm-label" for="adm-chapter-text">Текст главы</label>
         <div class="adm-inline">
@@ -164,7 +166,9 @@ function editor(ctx, target) {
   const split = form.querySelector('.adm-split');
 
   const scheduleEl = form.querySelector('[data-schedule]');
+  const deployWarning = form.querySelector('[data-deploy-warning]');
   const submitButton = form.querySelector('[data-submit]');
+  let fromBranch = false; // сайт выкладывается напрямую из ветки — расписание само не сработает
 
   const current = () => {
     const data = readForm(form);
@@ -191,9 +195,15 @@ function editor(ctx, target) {
     const state = schedule();
     scheduleEl.textContent = state.text;
     scheduleEl.hidden = !state.text;
+    deployWarning.hidden = !(state.scheduled && fromBranch);
     submitButton.textContent = state.scheduled ? 'Запланировать' : chapter ? 'Опубликовать правки' : 'Опубликовать главу';
   }
   refreshSchedule();
+  loadDeployStatus(ctx).then((status) => {
+    fromBranch = status.kind === 'branch';
+    deployWarning.innerHTML = fromBranch ? String(branchWarning(ctx, 'запланированная глава')) : '';
+    refreshSchedule();
+  });
   for (const type of ['input', 'change']) {
     form.addEventListener(type, (event) => {
       if (['publishDate', 'publishTime', 'draft'].includes(event.target.name)) refreshSchedule();

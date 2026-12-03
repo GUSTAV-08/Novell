@@ -4,7 +4,8 @@
  */
 import { icons } from './icons.js';
 
-const coarse = () => matchMedia('(pointer: coarse)').matches;
+// Сенсорный экран: системное меню «Копировать» встаёт над выделением, наше — под ним
+const coarse = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
 /**
  * @param {HTMLElement} container — текст главы
@@ -20,7 +21,8 @@ export function attachSelectionMenu(container, { onBookmark, onQuote }) {
   menu.innerHTML = `
     <button type="button" data-act="bookmark">${icons.bookmark}<span>В закладки</span></button>
     <button type="button" data-act="quote">${icons.quote}<span>Карточка-цитата</span></button>`;
-  document.body.append(menu);
+  // Внутри <main>: меню — часть страницы для экранных дикторов (положение всё равно фиксированное)
+  (container.closest('main') ?? document.body).append(menu);
 
   let current = null;
   let pressing = false;
@@ -58,6 +60,8 @@ export function attachSelectionMenu(container, { onBookmark, onQuote }) {
     let top = coarse() ? rect.bottom + 14 : rect.top - height - 10;
     if (top < 8) top = rect.bottom + 10;
     if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 10);
+    // Выделение ушло за край экрана при прокрутке — меню остаётся на виду у края
+    top = Math.min(Math.max(8, top), window.innerHeight - height - 8);
     const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
     menu.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }

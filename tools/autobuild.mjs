@@ -16,7 +16,9 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildAll, resolveNow } from './build.mjs';
-import { GENERATED_PATHS, commitMessage, deployDecision, shouldFail, processedImages } from './lib/ci.mjs';
+import {
+  GENERATED_PATHS, commitMessage, deployDecision, shouldFail, processedImages, runAttempts,
+} from './lib/ci.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DRY = process.argv.includes('--dry-run');
@@ -139,17 +141,15 @@ function writeOutputs(values) {
 say(`## Автосборка сайта${DRY ? ' — пробный запуск' : ''}\n`);
 say(`- Запуск: ${EVENTS[EVENT] ?? EVENT}.`);
 
-let outcome;
-for (let n = 1; n <= ATTEMPTS; n += 1) {
-  outcome = await attempt();
-  if (!outcome.pushFailed) break;
-  say(`- ⚠ Отправить коммит не удалось (попытка ${n} из ${ATTEMPTS}): ${outcome.detail}.`);
-  if (n < ATTEMPTS) {
+const outcome = await runAttempts(attempt, {
+  attempts: ATTEMPTS,
+  onPushFailed: (n, failed) => say(`- ⚠ Отправить коммит не удалось (попытка ${n} из ${ATTEMPTS}): ${failed.detail}.`),
+  beforeRetry: () => {
     // Пока собирали, в main пришла правка (например, из админки): берём свежий main и повторяем всё
     git(['fetch', '-q', 'origin', 'main']);
     git(['reset', '-q', '--hard', 'origin/main']);
-  }
-}
+  },
+});
 
 const failure = outcome.error ?? (outcome.pushFailed ? `Не удалось отправить коммит после ${ATTEMPTS} попыток.` : null);
 const head = git(['rev-parse', 'HEAD']);

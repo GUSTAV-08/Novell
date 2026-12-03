@@ -61,3 +61,26 @@ export function deployDecision({ event, committed, buildType, headDeployed }) {
 export function shouldFail({ event }) {
   return event !== 'schedule';
 }
+
+/**
+ * Попытки автосборки: если push не прошёл (пока собирали, в main пришла правка), beforeRetry берёт
+ * свежий main — и всё заново, не больше attempts раз. Неожиданный сбой (исключение в сборке или в git)
+ * не роняет скрипт, а становится ошибкой в отчёте: иначе запуск по расписанию падал бы каждые 15 минут
+ * с письмом автору (shouldFail решает, падать ли, только для понятных ошибок).
+ * @param {() => Promise<{ committed?: boolean, error?: string, pushFailed?: boolean, detail?: string }>} attempt
+ * @param {{ attempts?: number, onPushFailed?: (n: number, outcome: object) => void, beforeRetry?: () => void }} [options]
+ */
+export async function runAttempts(attempt, { attempts = 3, onPushFailed = () => {}, beforeRetry = () => {} } = {}) {
+  let outcome;
+  try {
+    for (let n = 1; n <= attempts; n += 1) {
+      outcome = await attempt();
+      if (!outcome.pushFailed) break;
+      onPushFailed(n, outcome);
+      if (n < attempts) await beforeRetry();
+    }
+  } catch (error) {
+    return { error: `Сборка прервалась с ошибкой: ${error.message}. Скорее всего, какой-то файл в content/ в неожиданном виде — проверьте последние правки.` };
+  }
+  return outcome;
+}

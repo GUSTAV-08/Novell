@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GENERATED_PATHS, SITE_EXCLUDE, commitMessage, deployDecision, shouldFail, isSiteFile, processedImages,
+  GENERATED_PATHS, SITE_EXCLUDE, commitMessage, deployDecision, shouldFail, isSiteFile, processedImages, runAttempts,
 } from '../tools/lib/ci.mjs';
 
 const chapter = (id, title, publishedAt) => ({ id, label: `Глава ${id}`, title, ...(publishedAt ? { publishedAt } : {}) });
@@ -76,4 +76,46 @@ test('бот коммитит только сгенерированное — н
   assert.ok(GENERATED_PATHS.every((p) => !p.startsWith('content')));
   assert.ok(GENERATED_PATHS.every(isSiteFile), 'всё сгенерированное попадает на сайт');
   for (const p of ['data', 's', 'sitemap.xml', 'feed.xml', 'assets/img', 'assets/og']) assert.ok(GENERATED_PATHS.includes(p), p);
+});
+
+/* ---------- попытки автосборки ---------- */
+
+const outcomes = (...list) => {
+  const queue = [...list];
+  return async () => {
+    const next = queue.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  };
+};
+
+test('попытки: push не прошёл (в main новые коммиты) — свежий main и заново, не больше трёх раз', async () => {
+  const retries = [];
+  const failed = [];
+  const ok = await runAttempts(outcomes({ pushFailed: true, detail: 'гонка' }, { committed: true }), {
+    onPushFailed: (n, outcome) => failed.push([n, outcome.detail]),
+    beforeRetry: () => retries.push('fetch+reset'),
+  });
+  assert.deepEqual(ok, { committed: true });
+  assert.deepEqual(failed, [[1, 'гонка']]);
+  assert.deepEqual(retries, ['fetch+reset']);
+
+  const retriesAll = [];
+  const last = await runAttempts(outcomes(...Array(5).fill({ pushFailed: true, detail: 'гонка' })), { beforeRetry: () => retriesAll.push(1) });
+  assert.equal(last.pushFailed, true);
+  assert.equal(retriesAll.length, 2, 'после третьей неудачи main уже не сбрасываем');
+});
+
+test('попытки: сборка упала с исключением — ошибка в отчёт, а не падение скрипта (иначе письмо каждые 15 минут)', async () => {
+  const crash = new TypeError('(target.relations ?? []).some is not a function');
+  const outcome = await runAttempts(outcomes(crash));
+  assert.match(outcome.error, /relations/);
+  assert.match(outcome.error, /content\//, 'подсказка, где искать');
+});
+
+test('попытки: не удалось взять свежий main перед повтором — тоже ошибка в отчёт', async () => {
+  const outcome = await runAttempts(outcomes({ pushFailed: true, detail: 'гонка' }), {
+    beforeRetry: () => { throw new Error('fatal: unable to access github.com'); },
+  });
+  assert.match(outcome.error, /unable to access/);
 });

@@ -11,6 +11,7 @@ import { createLinkResolver } from '../lib/links.js';
 import { neighbours } from '../lib/codex.js';
 import { emblem, divider, icons } from '../ui/icons.js';
 import { dangerHtml } from '../ui/danger.js';
+import { gateBlock } from '../ui/spoiler-gates.js';
 
 function notFound(root, params) {
   setTitle('Статья не найдена');
@@ -64,7 +65,7 @@ export async function mount(root, { params }) {
         </header>
         ${article.image ? html`<figure class="article-figure">${raw(imageTag(article.image, { alt: article.title, sizes: '(min-width: 48rem) 44rem, 100vw' }))}</figure>` : ''}
         <div class="article-body">
-          ${raw(renderBlocks(parseBlocks(body, { mode: 'article' }), { resolveLink, headingOffset: 0 }))}
+          ${raw(gateBlock(article.unlockChapter, renderBlocks(parseBlocks(body, { mode: 'article' }), { resolveLink, headingOffset: 0 })))}
         </div>
 
         ${article.sources?.length || article.backlinks?.length || article.tags?.length ? html`

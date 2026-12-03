@@ -89,7 +89,15 @@ export function relationCards(character, index) {
   const card = (link, reverse) => {
     const other = byId.get(link.id);
     if (!other) return null;
-    return { id: other.id, name: other.name, portrait: other.portrait, role: other.role, relation: link.relation ?? '', reverse };
+    return {
+      id: other.id,
+      name: other.name,
+      portrait: other.portrait,
+      role: other.role,
+      relation: link.relation ?? '',
+      reverse,
+      ...(link.unlockChapter !== undefined ? { unlockChapter: link.unlockChapter } : {}),
+    };
   };
   return [
     ...(character.relations ?? []).map((link) => card(link, false)),

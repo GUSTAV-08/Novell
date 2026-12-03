@@ -151,6 +151,11 @@ export function renderInline(text, options = {}) {
 
   source = smart(source);
   let html = applyEmphasis(escapeHtml(source));
+  // ||sp:45|текст|| — скрыто до главы 45 (решает src/ui/spoiler-gates.js по прогрессу читателя);
+  // ||текст|| — обычный спойлер, открывается нажатием.
+  html = html.replace(/\|\|sp:([0-9a-z/]{1,16})\|(?=\S)([\s\S]*?\S)\|\|/gi, (_, ref, content) => (spoilers
+    ? `<span class="spoiler-gate" data-unlock="${ref}"><span class="spoiler-gate-content">${content}</span></span>`
+    : content));
   if (spoilers) html = html.replace(/\|\|(?=\S)([\s\S]*?\S)\|\|/g, `${SPOILER_OPEN}$1</span>`);
   return html.replace(/\u0000(\d+)\u0000/g, (_, index) => tokens[Number(index)]);
 }

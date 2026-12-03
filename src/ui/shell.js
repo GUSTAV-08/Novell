@@ -7,6 +7,7 @@ import { searchDocs } from '../lib/search.js';
 import { emblem } from './icons.js';
 import { initToasts, toast } from './toast.js';
 import { initShare } from './share.js';
+import { initSpoilerGates } from './spoiler-gates.js';
 
 const SECTION_OF_ROUTE = {
   toc: 'read',
@@ -178,6 +179,7 @@ export function initShell() {
   initToasts();
   initSearch();
   initSpoilers();
+  initSpoilerGates();
   initShare();
   initConnectionNotices();
   // «Перейти к содержанию» не меняет адрес (иначе hash-маршрутизатор принял бы его за страницу)

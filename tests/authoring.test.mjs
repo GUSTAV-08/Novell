@@ -60,12 +60,12 @@ test('заголовок главы по виду и номеру', () => {
 test('файл главы: заголовок, текст и пометка черновика', () => {
   const text = composeChapter({ kind: 'chapter', number: 73, title: 'Новая', draft: true, text: 'Первый абзац.\r\n\r\nВторой.  ' });
   assert.equal(text, '---\ndraft: true\n---\n# Глава 73. Новая\n\nПервый абзац.\n\nВторой.\n');
-  assert.deepEqual(parseChapterFile(text), { kind: 'chapter', number: 73, title: 'Новая', draft: true, text: 'Первый абзац.\n\nВторой.' });
+  assert.deepEqual(parseChapterFile(text), { kind: 'chapter', number: 73, title: 'Новая', draft: true, publishedAt: '', text: 'Первый абзац.\n\nВторой.' });
 });
 
 test('разбор существующего пролога', () => {
   assert.deepEqual(parseChapterFile('# Пролог. О Том, Кто Выжил\n\nЯ не люблю истории.\n'), {
-    kind: 'prologue', number: 0, title: 'О Том, Кто Выжил', draft: false, text: 'Я не люблю истории.',
+    kind: 'prologue', number: 0, title: 'О Том, Кто Выжил', draft: false, publishedAt: '', text: 'Я не люблю истории.',
   });
 });
 
@@ -142,4 +142,11 @@ test('порядок полей анкеты: старые на своих ме�
   assert.deepEqual(Object.keys(orderLike(edited, original, schema)), ['id', 'name', 'role', 'summary', 'skills', 'stats']);
   assert.deepEqual(Object.keys(orderLike(edited, original, schema).stats), ['race', 'age']);
   assert.deepEqual(Object.keys(orderLike({ summary: 's', id: 'n', name: 'N' }, null, schema)), ['id', 'name', 'summary']);
+});
+
+test('файл главы: дата публикации в шапке', () => {
+  const text = composeChapter({ kind: 'chapter', number: 74, title: 'Снег', publishedAt: '2026-12-03', text: 'Абзац.' });
+  assert.equal(text, '---\npublishedAt: 2026-12-03\n---\n# Глава 74. Снег\n\nАбзац.\n');
+  assert.equal(parseChapterFile(text).publishedAt, '2026-12-03');
+  assert.equal(parseChapterFile('---\npublished: 2026-11-01\n---\n# Глава 1. А\n\nБ\n').publishedAt, '2026-11-01');
 });

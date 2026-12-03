@@ -35,9 +35,9 @@ export function normalizeText(text) {
     .replace(/^\n+|\n+$/g, '');
 }
 
-export function composeChapter({ kind = 'chapter', number, title = '', draft = false, text = '' }) {
+export function composeChapter({ kind = 'chapter', number, title = '', draft = false, publishedAt = '', text = '' }) {
   const body = `# ${chapterHeading({ kind, number, title })}\n\n${normalizeText(text)}\n`;
-  return stringifyFrontMatter(draft ? { draft: true } : {}, body);
+  return stringifyFrontMatter({ publishedAt: String(publishedAt ?? '').trim() || undefined, draft: draft ? true : undefined }, body);
 }
 
 /** Файл главы → поля редактора (вид, номер, название, черновик, текст без заголовка). */
@@ -53,6 +53,7 @@ export function parseChapterFile(source) {
     number: heading.number,
     title: kind === 'other' ? (index === -1 ? '' : lines[index].replace(/^#\s*/, '').trim()) : heading.title ?? '',
     draft: data.draft === true,
+    publishedAt: String(data.publishedAt ?? data.published ?? ''),
     text,
   };
 }
@@ -70,7 +71,7 @@ export function nextChapterNumber(chapters) {
 
 /* ---------------- Статьи Кодекса ---------------- */
 
-export const ARTICLE_KEYS = ['title', 'aliases', 'tags', 'region', 'danger', 'image', 'order', 'sources', 'draft'];
+export const ARTICLE_KEYS = ['title', 'aliases', 'tags', 'region', 'danger', 'image', 'order', 'sources', 'unlockChapter', 'draft'];
 
 /**
  * Статья Кодекса: шапка + текст. keyOrder — порядок полей исходного файла: при правке

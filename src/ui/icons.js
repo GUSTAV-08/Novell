@@ -19,6 +19,14 @@ export const icons = {
   list: icon('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
   check: icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   share: icon('<path d="M12 14.5V3.5"/><path d="m8 7.5 4-4 4 4"/><path d="M8.5 10.5H6v10h12v-10h-2.5"/>'),
+  bookmark: icon('<path d="M7 4.5h10v15l-5-3.6-5 3.6z"/>'),
+  quote: icon('<path d="M10 8.5c-2.8.5-4.5 2.6-4.5 5.6V17H10v-4.3H7.7c.1-1.4 1-2.4 2.3-2.8z"/><path d="M18.5 8.5c-2.8.5-4.5 2.6-4.5 5.6V17h4.5v-4.3h-2.3c.1-1.4 1-2.4 2.3-2.8z"/>'),
+  sound: icon('<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/>'),
+  soundOff: icon('<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
+  download: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'),
+  comment: icon('<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/>'),
+  rss: icon('<path d="M5 5a14 14 0 0 1 14 14"/><path d="M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.2" fill="currentColor"/>'),
+  lock: icon('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   offline: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'),
 };
 

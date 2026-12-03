@@ -7,7 +7,8 @@ import { normalizeText as normalizeSearch } from '../lib/search.js';
 import { composeArticle, parseArticleFile, uniqueId } from './authoring.js';
 import {
   input, select, checkbox, readForm, splitList, renderPreview, wordStats, drafts, draftBanner,
-  runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions,
+  runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions, spoilerPicker, bindSpoilerPicker, chapterRefOptions,
+  refForFile, sameRef,
 } from './ui.js';
 
 const codex = (ctx) => ctx.build.outputs['codex.json'];
@@ -90,6 +91,7 @@ function editor(ctx, target, presetCategory) {
     image: data.image ?? '',
     order: data.order ?? '',
     sources: (data.sources ?? []).map(String),
+    unlockChapter: data.unlockChapter ?? '',
     draft: data.draft === true,
     body: parsed.body,
   };
@@ -120,6 +122,13 @@ function editor(ctx, target, presetCategory) {
         ${select({ name: 'image', label: 'Картинка', value: fields.image, options: imageOptions(ctx) })}
         ${input({ name: 'order', label: 'Порядок', value: fields.order, type: 'number', attrs: 'step="1" data-number', hint: 'Меньше — выше в разделе' })}
       </div>
+      ${select({
+        name: 'unlockChapter',
+        label: 'Скрыть статью до главы',
+        value: chapterRefOptions(ctx).find((o) => o.value && sameRef(o.value, fields.unlockChapter))?.value ?? '',
+        options: chapterRefOptions(ctx),
+        hint: 'Пока читатель не дочитал эту главу, вместо текста статьи — плашка «Скрыто до Главы N» (её можно открыть принудительно). Отдельный кусок текста скрывается кнопкой «Спойлер до главы…» над текстом.',
+      })}
       <datalist id="adm-regions">${groups.map((g) => html`<option value="${g}"></option>`)}</datalist>
       <fieldset class="adm-fieldset">
         <legend>Главы, где об этом рассказано</legend>
@@ -134,10 +143,13 @@ function editor(ctx, target, presetCategory) {
       ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
       <div class="adm-text-tools">
         <label class="adm-label" for="adm-article-body">Текст статьи</label>
-        <select class="field adm-insert" data-insert-link aria-label="Вставить ссылку">
-          <option value="">Вставить [[ссылку]]…</option>
-          ${linkTargets.map((t) => html`<option value="${t.value}">${t.label}</option>`)}
-        </select>
+        <div class="adm-inline">
+          <select class="field adm-insert" data-insert-link aria-label="Вставить ссылку">
+            <option value="">Вставить [[ссылку]]…</option>
+            ${linkTargets.map((t) => html`<option value="${t.value}">${t.label}</option>`)}
+          </select>
+          ${spoilerPicker(ctx)}
+        </div>
       </div>
       <div class="adm-split" data-view="text">
         <div class="adm-split-tabs" role="tablist" aria-label="Режим">
@@ -169,7 +181,7 @@ function editor(ctx, target, presetCategory) {
 
   const sources = () => [...sourcesEl.querySelectorAll('[data-source]')].map((el) => el.dataset.source);
   const current = () => ({ ...readForm(form), sources: sources() });
-  const snapshot = (f) => JSON.stringify([f.title, f.aliases, f.tags, f.region, f.danger, f.image, f.order ?? '', f.sources, f.draft, f.body]);
+  const snapshot = (f) => JSON.stringify([f.title, f.aliases, f.tags, f.region, f.danger, f.image, f.order ?? '', f.sources, String(f.unlockChapter ?? ''), f.draft, f.body]);
   let saved = snapshot(fields);
   const dirty = () => snapshot(current()) !== saved;
 
@@ -209,6 +221,7 @@ function editor(ctx, target, presetCategory) {
       form.querySelectorAll('[data-show]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
     });
   }
+  bindSpoilerPicker(form, area);
   form.querySelector('[data-insert-link]').addEventListener('change', (event) => {
     const value = event.target.value;
     if (value) {
@@ -263,6 +276,7 @@ function editor(ctx, target, presetCategory) {
       image: value.image || undefined,
       order: Number.isFinite(value.order) ? value.order : undefined,
       sources: value.sources,
+      unlockChapter: refForFile(value.unlockChapter),
       draft: value.draft,
     };
     const target = path ?? `content/codex/${cat}/${id}.md`;

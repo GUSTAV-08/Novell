@@ -12,7 +12,7 @@
   "definitions": {
     "text": {
       "type": "string",
-      "description": "Текст. Поддерживает **жирный**, *курсив*, ||спойлер|| и [[ссылки на статьи кодекса]]."
+      "description": "Текст. Поддерживает **жирный**, *курсив*, ||спойлер||, ||sp:45|спойлер до главы 45|| и [[ссылки на статьи кодекса]]."
     },
     "imageId": {
       "type": "string",
@@ -47,6 +47,9 @@
         },
         "text": {
           "$ref": "#/definitions/text"
+        },
+        "unlockChapter": {
+          "$ref": "#/definitions/chapterRef"
         }
       }
     },
@@ -81,6 +84,9 @@
           "items": {
             "$ref": "#/definitions/skill"
           }
+        },
+        "unlockChapter": {
+          "$ref": "#/definitions/chapterRef"
         }
       }
     },
@@ -88,6 +94,14 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 10
+    },
+    "chapterRef": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "pattern": "^(\\d+(/\\d+[a-z]?)?|future)$",
+      "description": "Скрыть до главы: номер (69), «том/глава» (2/15) или future — события будущих глав. Пока читатель не дочитал главу, вместо блока — плашка «Скрыто до Главы N»."
     }
   },
   "properties": {
@@ -277,6 +291,9 @@
           "since": {
             "type": "string",
             "description": "С какого момента, например «Том I, глава 9»."
+          },
+          "unlockChapter": {
+            "$ref": "#/definitions/chapterRef"
           }
         }
       }
@@ -331,6 +348,9 @@
           "relation": {
             "type": "string",
             "description": "Кем приходится: «Лучший друг, названый брат»"
+          },
+          "unlockChapter": {
+            "$ref": "#/definitions/chapterRef"
           }
         }
       }

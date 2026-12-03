@@ -11,9 +11,10 @@ test('сборка реального контента проходит без �
   assert.deepEqual(result.errors, []);
 
   const book = result.outputs['book.json'];
-  assert.equal(book.volumes.length, 1);
+  assert.ok(book.volumes.length >= 1);
   assert.equal(book.volumes[0].title, 'Том I');
-  assert.equal(book.volumes[0].chapters.length, 73, 'пролог + 72 главы');
+  // точные количества ломаются с каждой новой главой — проверяем «не меньше» и конкретные главы
+  assert.ok(book.volumes[0].chapters.length >= 73, 'пролог + 72 главы, дальше только больше');
   assert.deepEqual(
     { id: book.volumes[0].chapters[0].id, label: book.volumes[0].chapters[0].label },
     { id: '0', label: 'Пролог' },
@@ -29,7 +30,7 @@ test('сборка реального контента проходит без �
 test('персонажи: индекс и обратные связи', async () => {
   const { outputs } = await buildAll({ root: ROOT, write: false });
   const ids = outputs['characters.json'].characters.map((c) => c.id).sort();
-  assert.deepEqual(ids, ['draynord', 'elvira', 'kaern', 'shion']);
+  for (const id of ['draynord', 'elvira', 'kaern', 'shion']) assert.ok(ids.includes(id), `есть персонаж ${id}`);
   const elvira = outputs['characters.json'].characters.find((c) => c.id === 'elvira');
   assert.equal(elvira.race, 'Высшая эльфийка');
   assert.equal(elvira.file, 'content/characters/elvira.json');
@@ -47,13 +48,13 @@ test('кодекс: черновики скрыты, опасность разо
   assert.equal(categories.find((c) => c.id === 'bestiary').count, articles.filter((a) => a.category === 'bestiary').length);
 });
 
-test('галерея публикует только элементы с картинками; карта — 7 слоёв', async () => {
+test('галерея публикует только элементы с картинками; карта — не меньше 7 слоёв', async () => {
   const { outputs } = await buildAll({ root: ROOT, write: false });
   const items = outputs['gallery.json'].items;
-  assert.equal(items.length, 10);
+  assert.ok(items.length >= 10);
   assert.ok(items.every((item) => item.image));
   assert.equal(items.find((i) => i.id === 'first-sea').chapterTitle, 'Сердце Севера');
-  assert.equal(outputs['map.json'].layers.length, 7);
+  assert.ok(outputs['map.json'].layers.length >= 7);
 });
 
 test('поисковый индекс охватывает персонажей, статьи и главы', async () => {

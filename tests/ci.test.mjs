@@ -75,7 +75,7 @@ test('файлы сайта: без оригиналов артов, инстр�
 test('бот коммитит только сгенерированное — никогда content/', () => {
   assert.ok(GENERATED_PATHS.every((p) => !p.startsWith('content')));
   assert.ok(GENERATED_PATHS.every(isSiteFile), 'всё сгенерированное попадает на сайт');
-  for (const p of ['data', 's', 'sitemap.xml', 'feed.xml', 'assets/img', 'assets/og']) assert.ok(GENERATED_PATHS.includes(p), p);
+  for (const p of ['data', 's', 'sitemap.xml', 'feed.xml', 'robots.txt', 'assets/img', 'assets/og']) assert.ok(GENERATED_PATHS.includes(p), p);
 });
 
 /* ---------- попытки автосборки ---------- */

@@ -21,7 +21,8 @@ import {
 import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
-import { buildStaticPages, sitemapXml, ogTags, OG_CARD, DESCRIPTION_LENGTH } from './static-pages.js';
+import { buildStaticPages, sitemapXml, robotsTxt, indexNowKey, ogTags, OG_CARD, DESCRIPTION_LENGTH } from './static-pages.js';
+import { parseVerification } from './social.js';
 
 export { WORDS_PER_MINUTE, hashText };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -584,8 +585,31 @@ ${dates.length ? `  <lastBuildDate>${new Date(Math.max(...dates)).toUTCString()}
 const OG_START = '<!-- og:start -->';
 const OG_END = '<!-- og:end -->';
 
-/** Блок мета-тегов главной: Open Graph, Twitter, canonical и описание книги для поисковиков (JSON-LD). */
-function homeHead(ctx, site) {
+/** Поисковики, чьи коды подтверждения берутся из site.seo: поле, имя мета-тега, где взять код. */
+const VERIFICATION = [
+  { key: 'google', meta: 'google-site-verification', where: 'Google Search Console' },
+  { key: 'yandex', meta: 'yandex-verification', where: 'Яндекс Вебмастера' },
+];
+
+/** Коды подтверждения из site.seo для мета-тегов главной; неверный код — предупреждение, тег не ставится. */
+function verificationTags(ctx, site) {
+  if (site.seo === undefined || site.seo === null) return [];
+  if (!isObject(site.seo)) {
+    ctx.warnings.push('content/site.json: поле seo должно быть объектом { "google": "…", "yandex": "…" } — коды подтверждения не поставлены');
+    return [];
+  }
+  const tags = [];
+  for (const { key, meta, where } of VERIFICATION) {
+    const code = parseVerification(site.seo[key]);
+    if (code === null) {
+      ctx.warnings.push(`content/site.json: seo.${key} «${String(site.seo[key]).slice(0, 60)}» — не похоже на код подтверждения: вставьте код или весь тег <meta name="${meta}" …> из ${where}`);
+    } else if (code) tags.push(`<meta name="${meta}" content="${code}">`);
+  }
+  return tags;
+}
+
+/** Блок мета-тегов главной: коды подтверждения, Open Graph, Twitter, canonical и описание книги (JSON-LD). */
+function homeHead(ctx, site, verification = []) {
   const image = site.socialImage ? `${site.url}${site.socialImage}` : null;
   const book = {
     '@context': 'https://schema.org',
@@ -602,20 +626,21 @@ function homeHead(ctx, site) {
   };
   const ld = JSON.stringify(book).replace(/</g, '\\u003c');
   return [
+    ...verification,
     ...ogTags({ site, type: 'website', title: site.title, description: site.description, url: site.url, image, imageAlt: site.socialImageAlt ?? site.title }),
     `<link rel="alternate" type="application/rss+xml" title="${attr(site.title)} — новые главы" href="${attr(`${site.url}feed.xml`)}">`,
     `<script type="application/ld+json">${ld}</script>`,
   ].map((line) => `  ${line}`).join('\n');
 }
 
-function updateIndexHtml(ctx, site, indexHtml) {
+function updateIndexHtml(ctx, site, indexHtml, verification) {
   const start = indexHtml.indexOf(OG_START);
   const end = indexHtml.indexOf(OG_END);
   if (start === -1 || end < start) {
     ctx.warnings.push(`index.html: нет меток ${OG_START} … ${OG_END} — мета-теги главной не обновлены`);
     return null;
   }
-  return `${indexHtml.slice(0, start + OG_START.length)}\n${homeHead(ctx, site)}\n  ${indexHtml.slice(end)}`;
+  return `${indexHtml.slice(0, start + OG_START.length)}\n${homeHead(ctx, site, verification)}\n  ${indexHtml.slice(end)}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -699,13 +724,19 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
   if (goatcounter && !isGoatCounterCode(goatcounter)) {
     ctx.warnings.push(`content/site.json: analytics.goatcounter «${goatcounter}» — нужен код сайта в GoatCounter (латиница в нижнем регистре, цифры и дефис), статистика пока не работает`);
   }
+  const verification = site ? verificationTags(ctx, site) : [];
   if (site?.url) {
     const pages = buildStaticPages(ctx, site, { book, bookBodies, characters, codex, codexBodies, gallery });
     Object.assign(out, pages.files);
     out['sitemap.xml'] = sitemapXml(site, pages.entries);
+    const robots = robotsTxt(site);
+    if (robots) out['robots.txt'] = robots;
+    // IndexNow: ключ в s/ — Яндекс и Bing принимают от нас адреса s/… (отправляет tools/announce.mjs)
+    const key = indexNowKey(site.url);
+    out[`s/${key}.txt`] = key;
     out['feed.xml'] = buildFeed(site, book, bookBodies);
     if (indexHtml !== null) {
-      const updated = updateIndexHtml(ctx, site, indexHtml);
+      const updated = updateIndexHtml(ctx, site, indexHtml, verification);
       if (updated !== null) out['index.html'] = updated;
     }
   }
@@ -713,7 +744,10 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
   return { outputs, files: out, errors: ctx.errors, warnings: ctx.warnings, counts };
 }
 
-/** Сгенерированные сборкой пути: всё, что можно удалить, если сборка их больше не выдаёт. */
+/**
+ * Сгенерированные сборкой пути: всё, что можно удалить, если сборка их больше не выдаёт
+ * (страницы s/** и ключ IndexNow s/<ключ>.txt). robots.txt сюда не входит: его мог написать автор.
+ */
 export function isGeneratedPath(path) {
-  return path.startsWith('s/') && path.endsWith('.html');
+  return path.startsWith('s/') && (path.endsWith('.html') || path.endsWith('.txt'));
 }

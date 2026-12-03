@@ -5,7 +5,7 @@
 import { hasPublishTime } from '../../src/lib/news.js';
 
 /** Что сборка генерирует и что бот имеет право коммитить. content/ — только автор. */
-export const GENERATED_PATHS = ['data', 's', 'sitemap.xml', 'feed.xml', 'index.html', 'sw.js', 'assets/img', 'assets/og'];
+export const GENERATED_PATHS = ['data', 's', 'sitemap.xml', 'feed.xml', 'robots.txt', 'index.html', 'sw.js', 'assets/img', 'assets/og'];
 
 /** Что не выкладывается на сайт (по первой папке пути). */
 export const SITE_EXCLUDE = ['.git', '.github', 'node_modules', 'art', 'tests', 'tools', 'docs', '_site'];

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndexes } from '../src/lib/indexer.js';
-import { fixture, IMAGES } from './helpers/fixture.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildIndexes, isGeneratedPath } from '../src/lib/indexer.js';
+import { indexNowKey } from '../src/lib/static-pages.js';
+import { fixture, IMAGES, SITE } from './helpers/fixture.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const build = (overrides, options = {}) => buildIndexes(fixture(overrides), { imageManifest: IMAGES, ...options });
 const VOL2 = {
@@ -184,4 +190,109 @@ test('раздел персонажей: все анкеты со ссылкам
   assert.ok(hub.includes("location.replace('../#/characters')"));
   assert.match(hub, /href="characters\/hero\.html">Герой<\/a>/);
   assert.match(hub, /href="characters\/friend\.html">Друг<\/a>/);
+});
+
+/* ---------- Поисковики: sitemap, robots.txt, IndexNow, коды подтверждения ---------- */
+
+const withSite = (extra) => ({ 'content/site.json': JSON.stringify({ ...SITE, ...extra }) });
+const MARKERS = '<head>\n<!-- og:start --><!-- og:end -->\n</head>';
+
+test('sitemap: главная, разделы и страницы; у главы — дата выхода по UTC; закрытой статьи нет', () => {
+  const r = build({
+    'content/book/vol-1/001-glava.md': '---\npublishedAt: 2026-12-03T18:00+05:00\n---\n# Глава 1. Кадр\n\nТекст.\n',
+    'content/book/vol-1/002-noch.md': '---\npublishedAt: 2026-12-11T02:00+05:00\n---\n# Глава 2. Ночь\n\nТекст.\n',
+    'content/book/vol-1/003-den.md': '---\npublishedAt: 2026-12-20\n---\n# Глава 3. День\n\nТекст.\n',
+    'content/codex/myths/secret.md': '---\ntitle: Тайна\nunlockChapter: 5\n---\nСекрет.\n',
+  }, { now: Date.parse('2027-01-01T00:00:00Z') });
+  const xml = r.files['sitemap.xml'];
+  const loc = (rel) => `<loc>${SITE.url}${rel}</loc>`;
+  assert.ok(xml.includes(`<url><loc>${SITE.url}</loc></url>`), 'главная');
+  for (const rel of ['s/read.html', 's/characters.html', 's/codex.html', 's/codex/myths.html', 's/gallery.html', 's/read/1/0.html', 's/characters/hero.html', 's/codex/myths/dragon.html', 's/gallery/art.html']) {
+    assert.ok(xml.includes(loc(rel)), rel);
+  }
+  assert.ok(xml.includes(`${loc('s/read/1/1.html')}<lastmod>2026-12-03</lastmod>`));
+  // 02:00 по Екатеринбургу — ещё 10 декабря по UTC
+  assert.ok(xml.includes(`${loc('s/read/1/2.html')}<lastmod>2026-12-10</lastmod>`));
+  assert.ok(xml.includes(`${loc('s/read/1/3.html')}<lastmod>2026-12-20</lastmod>`));
+  assert.ok(xml.includes(`${loc('s/read/1/0.html')}</url>`), 'без даты — без lastmod');
+  assert.doesNotMatch(xml, /secret\.html/);
+  assert.equal(xml.match(/<url>/g).length, 1 + Object.keys(r.files).filter((p) => /^s\/.+\.html$/.test(p) && !p.endsWith('secret.html')).length);
+});
+
+test('robots.txt — только когда сайт в корне домена (на …github.io/Novell/ поисковики его не читают)', () => {
+  assert.equal(build().files['robots.txt'], undefined);
+  const robots = build(withSite({ url: 'https://freydr.ru' })).files['robots.txt'];
+  assert.match(robots, /^User-agent: \*$/m);
+  assert.match(robots, /^Sitemap: https:\/\/freydr\.ru\/sitemap\.xml$/m);
+  assert.doesNotMatch(robots, /^Disallow: \/$/m, 'сайт открыт для поисковиков');
+});
+
+test('IndexNow: ключ из адреса сайта — 32 шестнадцатеричных знака, файл s/<ключ>.txt без перевода строки', () => {
+  const key = indexNowKey(SITE.url);
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.equal(indexNowKey(SITE.url), key, 'один и тот же адрес — один ключ');
+  assert.notEqual(indexNowKey('https://freydr.ru/'), key);
+  const r = build();
+  assert.equal(r.files[`s/${key}.txt`], key);
+  assert.equal(Object.keys(r.files).filter((p) => p.endsWith('.txt')).length, 1);
+  // Сменился адрес — старый ключ сборка удалит
+  assert.equal(isGeneratedPath('s/old.txt'), true);
+  assert.equal(isGeneratedPath('s/read/1/1.html'), true);
+  assert.equal(isGeneratedPath('robots.txt'), false, 'robots.txt мог написать автор — не удаляем');
+  assert.equal(isGeneratedPath('content/notes.txt'), false);
+});
+
+test('коды подтверждения Google и Яндекса — в index.html; неверный код — предупреждение, без тега', () => {
+  const ok = build(withSite({ seo: { google: '<meta name="google-site-verification" content="AbC_123-xyz" />', yandex: '0123456789abcdef' } }), { indexHtml: MARKERS });
+  assert.match(ok.files['index.html'], /<meta name="google-site-verification" content="AbC_123-xyz">/);
+  assert.match(ok.files['index.html'], /<meta name="yandex-verification" content="0123456789abcdef">/);
+  assert.ok(!ok.warnings.some((w) => w.includes('seo')));
+  const none = build(withSite({ seo: { google: '', yandex: '' } }), { indexHtml: MARKERS });
+  assert.doesNotMatch(none.files['index.html'], /verification/);
+  const bad = build(withSite({ seo: { google: 'не код', yandex: 5 } }), { indexHtml: MARKERS });
+  assert.doesNotMatch(bad.files['index.html'], /verification/);
+  assert.ok(bad.warnings.some((w) => w.includes('seo.google')), bad.warnings.join('\n'));
+  assert.ok(bad.warnings.some((w) => w.includes('seo.yandex')), bad.warnings.join('\n'));
+  assert.equal(bad.errors.length, 0);
+});
+
+/** Путь файла, на который ведёт относительная ссылка со страницы; null — ссылка выходит выше корня сайта. */
+function resolveRef(page, ref) {
+  const parts = page.split('/').slice(0, -1);
+  const clean = decodeURIComponent(ref.replace(/[#?].*$/, ''));
+  const segments = clean.split('/');
+  for (const [i, segment] of segments.entries()) {
+    if (segment === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else if (segment !== '.' && (segment || i === segments.length - 1)) parts.push(segment);
+  }
+  const target = parts.join('/');
+  return target === '' || clean.endsWith('/') ? `${target ? `${target}/` : ''}index.html` : target;
+}
+
+test('все относительные ссылки статических страниц ведут на существующие файлы', () => {
+  const files = fixture({ ...VOL2, 'content/characters/hero.json': HERO, 'content/codex/myths/secret.md': '---\ntitle: Тайна\nunlockChapter: 5\n---\nСекрет.\n' });
+  const r = buildIndexes(files, { imageManifest: IMAGES });
+  const images = new Set(Object.entries(IMAGES.images).flatMap(([id, info]) => info.widths.map((w) => `assets/img/${id}-${w}.webp`)));
+  const inRepo = (p) => /^(assets\/fonts\/[\w-]+\.woff2|favicon\.svg|index\.html)$/.test(p) && fs.existsSync(path.join(ROOT, p));
+  const exists = (p) => p in r.files || files.has(p) || images.has(p) || inRepo(p);
+  const pages = Object.keys(r.files).filter((p) => p.startsWith('s/') && p.endsWith('.html'));
+  assert.ok(pages.length >= 13, String(pages.length));
+  const broken = [];
+  let checked = 0;
+  for (const page of pages) {
+    const html = r.files[page];
+    const refs = [...html.matchAll(/\s(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
+    for (const [, list] of html.matchAll(/\ssrcset="([^"]*)"/g)) refs.push(...list.split(',').map((item) => item.trim().split(/\s+/)[0]));
+    for (const [, url] of html.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) refs.push(url);
+    for (const ref of refs) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith('#') || ref.startsWith('//')) continue;
+      checked += 1;
+      const target = resolveRef(page, ref);
+      if (target === null || !exists(target)) broken.push(`${page}: ${ref} → ${target}`);
+    }
+  }
+  assert.ok(checked > 200, String(checked));
+  assert.deepEqual(broken, []);
 });

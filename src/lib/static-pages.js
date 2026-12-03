@@ -19,6 +19,7 @@ import { parsePublishDate, hasPublishTime } from './news.js';
 import { parseTelegramChannel, telegramUrl } from './social.js';
 import { labeledRows, STAT_LABELS, APPEARANCE_LABELS, COMBAT_LABELS, TIER_LABELS } from './characters.js';
 import { groupArticles } from './codex.js';
+import { hashText } from './hash.js';
 
 /** Карточки для соцсетей (assets/og/*.jpg) — стандартный размер превью ссылок. */
 export const OG_CARD = { width: 1200, height: 630, root: 'assets/og/' };
@@ -675,12 +676,37 @@ export function buildStaticPages(ctx, site, { book, bookBodies, characters, code
   return { files, entries };
 }
 
-/** sitemap.xml: главная и страницы s/** (кроме закрытых noindex). */
+/** sitemap.xml: главная и страницы s/** (кроме закрытых noindex); у глав — день выхода по UTC. */
 export function sitemapXml(site, entries) {
-  const urls = [{ loc: site.url }, ...entries.filter((e) => !e.noindex).map((e) => ({ loc: `${site.url}${e.path}`, lastmod: e.lastmod }))];
+  const urls = [{ loc: site.url }, ...entries.filter((e) => !e.noindex).map((e) => ({ loc: `${site.url}${e.path}`, lastmod: e.lastmod?.slice(0, 10) }))];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc></url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`).join('\n')}
 </urlset>
 `;
 }
+
+/**
+ * robots.txt — только если сайт в корне домена: поисковики читают его лишь там
+ * (у …github.io/Novell/ корень чужой). Иначе null.
+ */
+export function robotsTxt(site) {
+  let url;
+  try {
+    url = new URL(site.url);
+  } catch {
+    return null;
+  }
+  if (url.pathname !== '/') return null;
+  return `User-agent: *\nAllow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`;
+}
+
+/**
+ * Ключ IndexNow — 32 шестнадцатеричных знака из адреса сайта: настраивать нечего.
+ * Файл s/<ключ>.txt подтверждает, что адреса s/… отправляет владелец (область ключа — папка s/).
+ */
+export function indexNowKey(siteUrl) {
+  const url = String(siteUrl).replace(/\/?$/, '/');
+  return [url, `${url}#2`, `${url}#3`, `${url}#4`].map((text) => hashText(text)).join('');
+}
+

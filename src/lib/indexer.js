@@ -18,7 +18,7 @@ import {
   parseDanger, chapterIdFromFile, countWords, excerpt, linkCharacters, resolveSources, computeBacklinks,
 } from './content.js';
 import { normalizeRef } from './spoilers.js';
-import { parsePublishDate } from './news.js';
+import { parsePublishDate, isScheduled } from './news.js';
 
 export const WORDS_PER_MINUTE = 170;
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -117,6 +117,8 @@ function checkImage(ctx, id, where) {
 function buildBook(ctx) {
   const volumes = [];
   const bodies = new Map();
+  let next = null;
+  let scheduledCount = 0;
   for (const dir of listDir(ctx, 'content/book').dirs) {
     const rel = `content/book/${dir}`;
     const meta = readJson(ctx, `${rel}/volume.json`);
@@ -126,6 +128,7 @@ function buildBook(ctx) {
       continue;
     }
     const chapters = [];
+    const scheduledIds = new Set();
     for (const file of listDir(ctx, rel).files.filter((name) => name.endsWith('.md'))) {
       const id = chapterIdFromFile(file);
       if (id === null) {
@@ -141,7 +144,7 @@ function buildBook(ctx) {
       const heading = parseChapterHeading(h1?.text ?? '');
       if (heading.kind === 'other' && h1) ctx.warnings.push(`${rel}/${file}: заголовок «${h1.text}» не похож на «Глава N. Название»`);
       if (heading.kind === 'chapter' && !heading.title) ctx.warnings.push(`${rel}/${file}: у главы ${heading.number} нет названия`);
-      if (chapters.some((c) => c.id === id)) ctx.errors.push(`${rel}: два файла с номером главы ${id}`);
+      if (chapters.some((c) => c.id === id) || scheduledIds.has(id)) ctx.errors.push(`${rel}: два файла с номером главы ${id}`);
       const words = countWords(blocks.filter((b) => b.type !== 'heading').map((b) => b.text ?? (b.lines ?? []).join(' ')).join(' '));
       // Дата публикации: для отметки «Новая» и RSS-ленты (published — тоже понимаем)
       const rawDate = data.publishedAt ?? data.published;
@@ -150,9 +153,22 @@ function buildBook(ctx) {
         if (parsePublishDate(rawDate)) publishedAt = String(rawDate).trim().replace(' ', 'T');
         else ctx.warnings.push(`${rel}/${file}: publishedAt «${rawDate}» — нужна дата вида 2026-12-03 (или 2026-12-03T18:00)`);
       }
+      const label = typeof data.label === 'string' ? data.label : heading.label;
+      // Запланированная глава проверяется как обычная, но до времени выхода не попадает ни в какие данные
+      const scheduled = isScheduled({ publishedAt, draft: data.draft }, ctx.now);
+      if (scheduled) {
+        scheduledCount += 1;
+        const at = parsePublishDate(publishedAt).toISOString();
+        if (!next || at < next.at) next = { volume: meta.number, id, label, at };
+      }
+      if (scheduled && !ctx.drafts) {
+        scheduledIds.add(id);
+        checkSpoilerRefs(ctx, body, `${rel}/${file}`);
+        continue;
+      }
       chapters.push({
         id,
-        label: typeof data.label === 'string' ? data.label : heading.label,
+        label,
         title: typeof data.title === 'string' ? data.title : heading.title,
         file: `${rel}/${file}`,
         words,
@@ -161,6 +177,7 @@ function buildBook(ctx) {
         figures: blocks.filter((b) => b.type === 'figure' && b.ref).map((b) => b.ref),
         ...(publishedAt ? { publishedAt } : {}),
         ...(data.draft === true ? { draft: true } : {}),
+        ...(scheduled ? { scheduled: true } : {}),
       });
       bodies.set(`${meta.number}/${id}`, body);
       checkSpoilerRefs(ctx, body, `${rel}/${file}`);
@@ -179,7 +196,7 @@ function buildBook(ctx) {
     });
   }
   volumes.sort((a, b) => a.number - b.number);
-  return { book: { volumes }, bodies };
+  return { book: { volumes, ...(next ? { next } : {}) }, bodies, scheduled: scheduledCount };
 }
 
 /* ------------------------------------------------------------------ */
@@ -601,7 +618,7 @@ function buildFeed(site, book, bookBodies) {
   const time = (chapter) => parsePublishDate(chapter.publishedAt)?.getTime() ?? -Infinity;
   const several = book.volumes.length > 1;
   const items = book.volumes
-    .flatMap((volume, v) => volume.chapters.filter((c) => !c.draft).map((chapter, c) => ({ volume, chapter, v, c })))
+    .flatMap((volume, v) => volume.chapters.filter((c) => !c.draft && !c.scheduled).map((chapter, c) => ({ volume, chapter, v, c })))
     .sort((a, b) => (time(b.chapter) - time(a.chapter)) || (b.v - a.v) || (b.c - a.c))
     .slice(0, FEED_SIZE);
   const x = (value) => escapeHtml(String(value ?? ''));
@@ -688,12 +705,14 @@ function updateIndexHtml(ctx, site, indexHtml) {
  * @param {boolean} [options.drafts] — включить черновики (draft: true)
  * @param {string | null} [options.indexHtml] — текущий index.html: обновится блок Open Graph
  * @param {(path: string) => boolean} [options.exists] — есть ли в репозитории файл (svg-слои карты)
+ * @param {number} [options.now] — «сейчас» (мс): главы с временем выхода позже него не публикуются
  */
-export function buildIndexes(files, { imageManifest = null, drafts = false, indexHtml = null, exists } = {}) {
+export function buildIndexes(files, { imageManifest = null, drafts = false, indexHtml = null, exists, now = Date.now() } = {}) {
   const map = files instanceof Map ? files : new Map(Object.entries(files));
   const ctx = {
     files: map,
     drafts,
+    now,
     imageManifest,
     imageIds: imageManifest ? new Set(Object.keys(imageManifest.images ?? {})) : null,
     exists: exists ?? ((p) => map.has(p)),
@@ -703,7 +722,7 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
   if (!imageManifest) ctx.warnings.push('data/images.json не найден — запустите «npm run images», чтобы подготовить картинки.');
 
   const siteRaw = readJson(ctx, 'content/site.json');
-  const { book, bodies: bookBodies } = buildBook(ctx);
+  const { book, bodies: bookBodies, scheduled } = buildBook(ctx);
   const { index: characterIndex, full: characters } = buildCharacters(ctx);
   const { codex, bodies: codexBodies } = buildCodex(ctx, book);
   const gallery = buildGallery(ctx, book);
@@ -731,6 +750,7 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
   const counts = {
     volumes: book.volumes.length,
     chapters: book.volumes.reduce((n, v) => n + v.chapters.length, 0),
+    scheduled,
     words: book.volumes.reduce((n, v) => n + v.words, 0),
     characters: characterIndex.length,
     articles: codex.articles.length,

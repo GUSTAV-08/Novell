@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadWorkspace, publish, ValidationError, manifestText } from '../src/admin/workspace.js';
+import { loadWorkspace, publish, ValidationError, manifestText, buildWorkspace } from '../src/admin/workspace.js';
 import { composeChapter, gitBlobSha } from '../src/admin/authoring.js';
+import { committedNow } from '../tools/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const encoder = new TextEncoder();
@@ -68,12 +69,15 @@ const addChapter = ({ files }) => {
   files.set(CHAPTER, composeChapter({ kind: 'chapter', number: 73, title: 'Новая глава', text: 'Снег падал на крыши лагеря.' }));
 };
 
+// «Сейчас», при котором собраны данные в репозитории: тест не зависит от того, когда его запускают
+const NOW = committedNow(fs.readFileSync(path.join(ROOT, 'data/book.json'), 'utf8'));
+
 test('пересборка в «браузере» совпадает с npm run build: без правок коммит не нужен', async () => {
   const repo = await fakeRepo();
   const ws = await loadWorkspace(repo, { cache: memoryCache() });
   assert.ok(ws.files.has('content/book/vol-1/001-posledniy-kadr.md'));
   assert.ok(!ws.files.has('data/book.json'), 'сгенерированные файлы не загружаются');
-  const result = await publish(ws, repo, { message: 'ничего', apply: () => {} });
+  const result = await publish(ws, repo, { message: 'ничего', apply: () => {} }, { now: NOW });
   assert.equal(result.unchanged, true);
   assert.equal(repo.commits.length, 0);
 });
@@ -155,4 +159,22 @@ test('повторный вход берёт неизменённые файлы
   const first = repo.blobRequests;
   await loadWorkspace(repo, { cache });
   assert.equal(repo.blobRequests, first);
+});
+
+test('глава по расписанию: файл в коммите, а в оглавлении — только время следующей главы', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  const now = Date.UTC(2026, 11, 3, 12);
+  const result = await publish(ws, repo, {
+    message: 'Глава 73 по расписанию',
+    apply: ({ files }) => files.set(CHAPTER, composeChapter({ kind: 'chapter', number: 73, title: 'Новая глава', publishedAt: '2026-12-11T18:00+05:00', text: 'Снег.' })),
+  }, { now });
+  assert.ok(result.paths.includes(CHAPTER));
+  assert.ok(!result.paths.includes('s/read/1/73.html'), 'превью появится в момент выхода');
+  const book = JSON.parse(repo.read('data/book.json'));
+  assert.ok(!book.volumes[0].chapters.some((c) => c.id === '73'));
+  assert.deepEqual(book.next, { volume: 1, id: '73', label: 'Глава 73', at: '2026-12-11T13:00:00.000Z' });
+  // админка показывает её в списке с пометкой
+  const lists = buildWorkspace(ws, { drafts: true, now });
+  assert.equal(lists.outputs['book.json'].volumes[0].chapters.find((c) => c.id === '73').scheduled, true);
 });

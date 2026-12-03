@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildAll } from '../tools/build.mjs';
+import { buildAll, committedNow, resolveNow } from '../tools/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -68,4 +68,19 @@ test('версия сборки детерминирована', async () => {
   const a = await buildAll({ root: ROOT, write: false });
   const b = await buildAll({ root: ROOT, write: false });
   assert.equal(a.outputs['build.json'].version, b.outputs['build.json'].version);
+});
+
+test('«сейчас» для повторной сборки: до выхода ближайшей запланированной главы', () => {
+  const book = JSON.stringify({ volumes: [], next: { volume: 1, id: '74', label: 'Глава 74', at: '2026-12-11T13:00:00.000Z' } });
+  assert.equal(committedNow(book, Date.UTC(2026, 11, 20)), Date.UTC(2026, 11, 11, 13) - 1, 'срок прошёл, а данные старые — собираем как тогда');
+  assert.equal(committedNow(book, Date.UTC(2026, 11, 1)), Date.UTC(2026, 11, 1));
+  assert.equal(committedNow(JSON.stringify({ volumes: [] }), 1234), 1234);
+});
+
+test('время сборки из BUILD_NOW: ISO, committed или текущее; мусор — понятная ошибка', () => {
+  assert.equal(resolveNow('2026-12-11T18:00+05:00', ROOT), Date.UTC(2026, 11, 11, 13));
+  assert.ok(Math.abs(resolveNow(undefined, ROOT) - Date.now()) < 5000);
+  assert.ok(Math.abs(resolveNow('', ROOT) - Date.now()) < 5000);
+  assert.equal(typeof resolveNow('committed', ROOT), 'number');
+  assert.throws(() => resolveNow('завтра', ROOT), /BUILD_NOW/);
 });

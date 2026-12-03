@@ -6,6 +6,8 @@
  *   npm run build            — собрать и записать
  *   npm run build -- --check — только проверить (ничего не записывать)
  *   npm run build -- --drafts — включить черновики (draft: true) — для предпросмотра
+ *   BUILD_NOW=2026-12-11T18:00+05:00 npm run build — собрать «на момент» (главы по расписанию);
+ *   BUILD_NOW=committed — на момент прошлой сборки (для проверки, что файлы в репозитории свежие)
  *
  * Сама сборка — src/lib/indexer.js: её же запускает админка в браузере, поэтому результат одинаков.
  * Ошибки (битый JSON, неизвестная связь, повтор id…) останавливают сборку.
@@ -67,7 +69,31 @@ function pruneEmptyDirs(dir) {
   if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
 }
 
-export async function buildAll({ root = ROOT, write = true, drafts = false } = {}) {
+/**
+ * «Сейчас», при котором собраны данные в репозитории: раньше выхода ближайшей запланированной главы
+ * из data/book.json (если её срок уже прошёл, а данные не пересобраны, — как будто он ещё не настал).
+ */
+export function committedNow(bookText, fallback = Date.now()) {
+  let at = Number.NaN;
+  try {
+    at = Date.parse(JSON.parse(bookText)?.next?.at ?? '');
+  } catch {
+    // нет или битый data/book.json — собираем на текущий момент
+  }
+  return Number.isFinite(at) ? Math.min(fallback, at - 1) : fallback;
+}
+
+/** BUILD_NOW: пусто — текущее время, «committed» — момент прошлой сборки, иначе дата ISO. */
+export function resolveNow(value, root = ROOT) {
+  const text = String(value ?? '').trim();
+  if (!text) return Date.now();
+  if (text === 'committed') return committedNow(readIfExists(path.join(root, 'data/book.json')) ?? '');
+  const time = Date.parse(text);
+  if (!Number.isFinite(time)) throw new Error(`BUILD_NOW «${text}» не похоже на дату: нужен вид 2026-12-11T18:00+05:00 или committed`);
+  return time;
+}
+
+export async function buildAll({ root = ROOT, write = true, drafts = false, now = Date.now() } = {}) {
   const files = new Map();
   for (const rel of walk(root, 'content').filter((f) => CONTENT_FILE.test(f))) {
     files.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'));
@@ -76,6 +102,7 @@ export async function buildAll({ root = ROOT, write = true, drafts = false } = {
   const result = buildIndexes(files, {
     imageManifest: manifest ? JSON.parse(manifest) : null,
     drafts,
+    now,
     indexHtml: readIfExists(path.join(root, 'index.html')),
     exists: (p) => fs.existsSync(path.join(root, p)),
   });
@@ -110,7 +137,14 @@ const isCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath
 if (isCli) {
   const check = process.argv.includes('--check');
   const drafts = process.argv.includes('--drafts');
-  const { errors, warnings, counts, written } = await buildAll({ write: !check, drafts });
+  let now;
+  try {
+    now = resolveNow(process.env.BUILD_NOW);
+  } catch (error) {
+    console.error(`  ✖ ${error.message}`);
+    process.exit(1);
+  }
+  const { errors, warnings, counts, written, outputs } = await buildAll({ write: !check, drafts, now });
   for (const w of warnings) console.warn(`  ⚠ ${w}`);
   for (const e of errors) console.error(`  ✖ ${e}`);
   if (errors.length) {
@@ -122,6 +156,7 @@ if (isCli) {
     `томов ${counts.volumes}, глав ${counts.chapters} (${counts.words.toLocaleString('ru')} слов),`,
     `персонажей ${counts.characters}, статей ${counts.articles},`,
     `в галерее ${counts.gallery} (+${counts.galleryPlanned} заготовок), слоёв карты ${counts.mapLayers}.`,
+    counts.scheduled ? `По расписанию: ${counts.scheduled} (ближайшая — ${outputs['book.json'].next.label}, ${outputs['book.json'].next.at}).` : '',
     written ? `Обновлено файлов: ${written.changed}, удалено устаревших: ${written.removed}.` : '',
     warnings.length ? `Предупреждений: ${warnings.length}.` : '',
   ].filter(Boolean).join(' '));

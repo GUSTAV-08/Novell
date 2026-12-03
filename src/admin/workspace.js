@@ -82,9 +82,9 @@ export async function loadWorkspace(client, { onProgress, cache = createBlobCach
   return { head, tree, files: texts, imageManifest: manifest ? JSON.parse(manifest) : { images: {} }, cache };
 }
 
-/** Индексы текущей копии — для списков в админке (drafts: true — вместе с черновиками). */
-export function buildWorkspace(ws, { drafts = false } = {}) {
-  return buildIndexes(ws.files, { imageManifest: ws.imageManifest, drafts, exists: (path) => ws.tree.has(path) });
+/** Индексы текущей копии — для списков в админке (drafts: true — вместе с черновиками и запланированными). */
+export function buildWorkspace(ws, { drafts = false, now = Date.now() } = {}) {
+  return buildIndexes(ws.files, { imageManifest: ws.imageManifest, drafts, now, exists: (path) => ws.tree.has(path) });
 }
 
 /** Манифест картинок в том же виде, что пишет npm run images: id по алфавиту. */
@@ -107,7 +107,7 @@ export function manifestText(manifest) {
  * @param {{ path: string, bytes: Uint8Array, sha?: string }[]} [change.uploads] — новые бинарные файлы
  * @param {string[]} [change.removals] — бинарные файлы, которые надо удалить
  */
-export async function publish(ws, client, change, { onStatus } = {}) {
+export async function publish(ws, client, change, { onStatus, now } = {}) {
   let base = ws;
   for (let attempt = 1; ; attempt += 1) {
     onStatus?.('Собираем индексы…');
@@ -117,6 +117,7 @@ export async function publish(ws, client, change, { onStatus } = {}) {
     const uploads = change.uploads ?? [];
     const build = buildIndexes(files, {
       imageManifest: manifest,
+      now: now ?? Date.now(),
       exists: (path) => base.tree.has(path) || uploads.some((u) => u.path === path),
     });
     if (build.errors.length) throw new ValidationError(build.errors, build.warnings);

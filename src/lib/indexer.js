@@ -21,6 +21,7 @@ import {
 import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
+import { buildStaticPages, sitemapXml, ogTags, OG_CARD, DESCRIPTION_LENGTH } from './static-pages.js';
 
 export { WORDS_PER_MINUTE, hashText };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -29,10 +30,7 @@ export const CHARACTER_KEYS = new Set([
   'stats', 'appearance', 'combat', 'weapons', 'skills', 'summary', 'personality', 'traits', 'biography',
   'secrets', 'relations', 'power', 'timeline', 'trivia', 'firstAppearance', 'sheets',
 ]);
-/** Карточки для соцсетей (assets/og/*.jpg) — стандартный размер превью ссылок. */
-export const OG_CARD = { width: 1200, height: 630, root: 'assets/og/' };
-const DESCRIPTION_LENGTH = 200;
-const THEME_COLOR = '#0c1017';
+export { OG_CARD };
 
 const stripComment = ({ $comment, ...rest }) => rest;
 const json = (value) => `${JSON.stringify(value)}\n`;
@@ -527,140 +525,10 @@ function buildSearch({ book, codex, codexBodies, characters }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Превью ссылок: Open Graph, страницы s/**.html, sitemap.xml           */
+/* Превью ссылок: Open Graph главной; страницы s/** — src/lib/static-pages.js */
 /* ------------------------------------------------------------------ */
 
 const attr = (value) => escapeHtml(String(value ?? '').replace(/\s+/g, ' ').trim());
-
-/** Абсолютный адрес картинки-превью: карточка 1200×630 из data/images.json или общая обложка сайта. */
-function ogImage(ctx, site, candidates) {
-  for (const id of candidates) {
-    if (id && ctx.imageManifest?.images?.[id]?.og) return `${site.url}${OG_CARD.root}${id}.jpg`;
-  }
-  return site.socialImage ? `${site.url}${site.socialImage}` : null;
-}
-
-function ogTags({ site, type, title, description, url, image, imageAlt }) {
-  return [
-    `<link rel="canonical" href="${attr(url)}">`,
-    `<meta property="og:site_name" content="${attr(site.title)}">`,
-    '<meta property="og:locale" content="ru_RU">',
-    `<meta property="og:type" content="${type}">`,
-    `<meta property="og:title" content="${attr(title)}">`,
-    `<meta property="og:description" content="${attr(description)}">`,
-    `<meta property="og:url" content="${attr(url)}">`,
-    ...(image ? [
-      `<meta property="og:image" content="${attr(image)}">`,
-      `<meta property="og:image:width" content="${OG_CARD.width}">`,
-      `<meta property="og:image:height" content="${OG_CARD.height}">`,
-      `<meta property="og:image:alt" content="${attr(imageAlt ?? title)}">`,
-    ] : []),
-    `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">`,
-  ];
-}
-
-/** Лёгкая статическая страница для краулеров соцсетей; человека сразу переводит в приложение. */
-function sharePage(site, { route, heading, description, image, imageAlt, kicker }) {
-  const depth = route.split('/').length;
-  const up = '../'.repeat(depth);
-  const target = `${up}#/${route}`;
-  const title = `${heading} — ${site.title}`;
-  const tags = ogTags({ site, type: 'article', title, description, url: `${site.url}s/${route}.html`, image, imageAlt });
-  return `<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${attr(title)}</title>
-<meta name="description" content="${attr(description)}">
-${tags.join('\n')}
-<meta name="theme-color" content="${THEME_COLOR}">
-<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
-<style>html{background:${THEME_COLOR};color:#d6cfc1;font:1.125rem/1.6 Georgia,'Times New Roman',serif}body{max-width:36rem;margin:0 auto;padding:12vh 1.25rem}h1{font-weight:400;line-height:1.2;color:#e8dcc0}p{margin:0 0 1rem}.kicker{color:#a08a5e;letter-spacing:.08em;text-transform:uppercase;font-size:.8rem}a{color:#c2a36b}</style>
-<script>location.replace('${target}')</script>
-</head>
-<body>
-<main>
-<p class="kicker">${attr(site.title)}${kicker ? ` · ${attr(kicker)}` : ''}</p>
-<h1>${attr(heading)}</h1>
-<p>${attr(description)}</p>
-<p><a href="${target}">Открыть на сайте →</a></p>
-</main>
-</body>
-</html>
-`;
-}
-
-function buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery }) {
-  const pages = [];
-  const galleryById = new Map(gallery.items.map((item) => [item.id, item]));
-  const characterName = new Map(characters.map((c) => [c.id, c.name]));
-
-  for (const volume of book.volumes) {
-    for (const chapter of volume.chapters) {
-      const heading = [chapter.label, chapter.title].filter(Boolean).join('. ');
-      const figure = chapter.figures.map((ref) => galleryById.get(ref)).find(Boolean);
-      pages.push({
-        route: `read/${volume.number}/${chapter.id}`,
-        heading,
-        kicker: volume.title,
-        description: excerpt(bookBodies.get(`${volume.number}/${chapter.id}`) ?? '', DESCRIPTION_LENGTH) || site.description,
-        image: ogImage(ctx, site, [figure?.image]),
-        imageAlt: figure?.title ?? heading,
-      });
-    }
-  }
-  for (const c of characters) {
-    pages.push({
-      route: `characters/${c.id}`,
-      heading: c.name,
-      kicker: 'Персонажи',
-      description: excerpt(c.teaser ?? '', DESCRIPTION_LENGTH) || excerpt(c.summary ?? '', DESCRIPTION_LENGTH) || c.role || site.description,
-      image: ogImage(ctx, site, [c.hero, c.portrait, ...(c.images ?? []), ...(c.sheets ?? []).map((s) => s.image)]),
-      imageAlt: c.name,
-    });
-  }
-  const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
-  for (const a of codex.articles) {
-    pages.push({
-      route: `codex/${a.category}/${a.id}`,
-      heading: a.title,
-      kicker: `Кодекс · ${categoryTitle.get(a.category) ?? ''}`,
-      // Статья, скрытая до главы, не пересказывает себя в превью
-      description: a.unlockChapter ? `Статья из Кодекса мира «${site.title}».` : a.excerpt || site.description,
-      image: ogImage(ctx, site, [a.image]),
-      imageAlt: a.title,
-    });
-  }
-  for (const item of gallery.items) {
-    const parts = [item.label];
-    if (item.caption) parts.push(excerpt(item.caption, DESCRIPTION_LENGTH));
-    if (item.chapterTitle) parts.push(`Иллюстрация к главе «${item.chapterTitle}»`);
-    const names = (item.characters ?? []).map((id) => characterName.get(id)).filter(Boolean);
-    if (names.length) parts.push(names.join(', '));
-    pages.push({
-      route: `gallery/${item.id}`,
-      heading: item.title,
-      kicker: 'Галерея',
-      description: parts.filter(Boolean).join(' · ') || site.description,
-      image: ogImage(ctx, site, [item.image]),
-      imageAlt: item.title,
-    });
-  }
-
-  const files = {};
-  for (const page of pages) files[`s/${page.route}.html`] = sharePage(site, page);
-  return files;
-}
-
-function sitemap(site, sharePaths) {
-  const urls = [site.url, ...sharePaths.map((p) => `${site.url}${p}`)];
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`).join('\n')}
-</urlset>
-`;
-}
 
 /* ---------------- RSS ---------------- */
 
@@ -832,9 +700,9 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
     ctx.warnings.push(`content/site.json: analytics.goatcounter «${goatcounter}» — нужен код сайта в GoatCounter (латиница в нижнем регистре, цифры и дефис), статистика пока не работает`);
   }
   if (site?.url) {
-    const pages = buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery });
-    Object.assign(out, pages);
-    out['sitemap.xml'] = sitemap(site, Object.keys(pages));
+    const pages = buildStaticPages(ctx, site, { book, bookBodies, characters, codex, codexBodies, gallery });
+    Object.assign(out, pages.files);
+    out['sitemap.xml'] = sitemapXml(site, pages.entries);
     out['feed.xml'] = buildFeed(site, book, bookBodies);
     if (indexHtml !== null) {
       const updated = updateIndexHtml(ctx, site, indexHtml);

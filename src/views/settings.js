@@ -7,6 +7,7 @@ import { store } from '../core/store.js';
 import { offlineSupported, offlineStatus, saveForOffline, clearOffline } from '../core/offline.js';
 import { getMode, setMode, getMotion, setMotion, systemReducesMotion } from '../ui/mode.js';
 import { spoilerGuardEnabled, setSpoilerGuard } from '../ui/spoiler-gates.js';
+import { isGoatCounterCode } from '../lib/analytics.js';
 
 const MOTION = [
   { value: 'auto', title: 'Как в системе', text: 'Анимации выключаются, если в настройках устройства включено «Уменьшить движение».' },
@@ -93,7 +94,7 @@ const MODES = [
 ];
 
 export async function mount(root) {
-  const [build] = await Promise.all([getJSON('build'), loadStyle('src/styles/views/settings.css')]);
+  const [build, site] = await Promise.all([getJSON('build'), getJSON('site'), loadStyle('src/styles/views/settings.css')]);
   setTitle('Настройки');
   const mode = getMode();
   const counts = build.counts ?? {};
@@ -159,6 +160,16 @@ export async function mount(root) {
         <p class="settings-status" data-progress-status role="status" aria-live="polite"></p>
       </section>
 
+      ${isGoatCounterCode(site?.analytics?.goatcounter) ? html`
+      <section class="settings-group" aria-labelledby="stats-title">
+        <h2 id="stats-title">Статистика</h2>
+        <label class="switch-row">
+          <input type="checkbox" class="switch" data-analytics ${store().get('analytics') !== false ? 'checked' : ''}>
+          <span><span class="choice-title">Анонимная статистика посещений</span>
+          <span class="choice-text">Автор видит, сколько раз открывали страницы и скачивали книгу, — без cookie и без сведений о вас (сервис GoatCounter). Выключите, и визиты с этого устройства не будут учитываться.</span></span>
+        </label>
+      </section>` : ''}
+
       <section class="settings-group" aria-labelledby="about-title">
         <h2 id="about-title">О сайте</h2>
         <p>${counts.chapters ?? 0} ${plural(counts.chapters ?? 0, ['глава', 'главы', 'глав'])} (${formatNumber(counts.words ?? 0)} слов), ${counts.characters ?? 0} ${plural(counts.characters ?? 0, ['персонаж', 'персонажа', 'персонажей'])}, ${counts.articles ?? 0} ${plural(counts.articles ?? 0, ['статья', 'статьи', 'статей'])} в Кодексе.</p>
@@ -173,6 +184,10 @@ export async function mount(root) {
     input.addEventListener('change', () => setMotion(input.value));
   }
   root.querySelector('[data-spoiler-guard]').addEventListener('change', (event) => setSpoilerGuard(event.target.checked));
+  root.querySelector('[data-analytics]')?.addEventListener('change', (event) => {
+    store().set('analytics', event.target.checked);
+    store().flush();
+  });
   mountOffline(root.querySelector('.settings-offline'));
   const status = root.querySelector('[data-progress-status]');
   root.querySelector('[data-reset-progress]').addEventListener('click', () => {

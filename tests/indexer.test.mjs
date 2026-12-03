@@ -229,3 +229,15 @@ test('арт ждёт обработки на сервере (оригинал �
   assert.match(r.warnings.find((w) => w.includes('«scenes/lost»')), /не найдено \(нет в art\//);
   assert.deepEqual(r.outputs['gallery.json'].items.map((i) => i.id), ['art', 'snow', 'frost', 'lost']);
 });
+
+test('неверный код GoatCounter в site.json — предупреждение; пустой — статистика просто выключена', () => {
+  const withCode = (goatcounter) => buildIndexes(fixture({ 'content/site.json': JSON.stringify({ ...SITE, analytics: { goatcounter } }) }), { imageManifest: IMAGES });
+  const bad = withCode('https://My Site');
+  assert.deepEqual(bad.errors, []);
+  assert.ok(bad.warnings.some((w) => w.includes('analytics.goatcounter') && w.includes('«https://My Site»')));
+  for (const ok of ['', 'freydr']) {
+    const r = withCode(ok);
+    assert.ok(!r.warnings.some((w) => w.includes('analytics')), ok);
+    assert.deepEqual(r.outputs['site.json'].analytics, { goatcounter: ok });
+  }
+});

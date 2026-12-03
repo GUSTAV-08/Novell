@@ -813,13 +813,33 @@
   gap: var(--space-2);
 }
 
-.adm-comments {
+.adm-comments,
+.adm-stats {
   display: grid;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
 
-.adm-comments h2 {
+.adm-comments h2,
+.adm-stats h2 {
   margin: 0;
   font-size: var(--fs-h3);
+}
+
+.adm-stats p {
+  margin: 0;
+}
+
+/* «Не учитывать мои визиты»: флажок у первой строки, пояснение — мельче, под текстом */
+.adm-stats-skip {
+  align-items: flex-start;
+}
+
+.adm-stats-skip input {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.adm-stats-skip .adm-hint {
+  display: block;
 }

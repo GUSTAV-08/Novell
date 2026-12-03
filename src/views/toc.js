@@ -1,6 +1,7 @@
 /**
  * Оглавление: тома, главы, прочитанное и место, где читатель остановился.
  */
+import { trackEvent } from '../core/analytics.js';
 import { getJSON } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
@@ -141,6 +142,7 @@ export async function mount(root) {
       const { buildVolumeFile, saveFile } = await import('../ui/ebook-export.js');
       const { blob, name, missingImages } = await buildVolumeFile(volume, button.dataset.ebook, { onProgress: (text) => { status.textContent = text; } });
       saveFile(blob, name);
+      trackEvent(`download-${button.dataset.ebook}-vol-${volume.number}`, `Скачан ${volume.title} (.${button.dataset.ebook})`);
       status.textContent = `Готово: файл ${name}, ${(blob.size / 1048576).toLocaleString('ru', { maximumFractionDigits: 1 })} МБ.${missingImages ? ' Часть иллюстраций без сети не загрузилась — книга собрана без них.' : ''}`;
     } catch (error) {
       console.error(error);

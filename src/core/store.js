@@ -105,6 +105,7 @@ export const DEFAULTS = {
   mode: null, // 'standard' | 'lite'; null — ещё не выбран, определяется по устройству
   motion: 'auto', // 'auto' — как в системе («Уменьшить движение»), 'on' — всегда, 'off' — без анимаций
   spoilerGuard: true, // прятать спойлеры ||sp:45|…|| и блоки unlockChapter, пока глава не дочитана
+  analytics: true, // анонимная статистика посещений (GoatCounter); false — визиты с этого браузера не учитываются
   news: null, // { known: ["1/1", …], firstSeen: { "1/74": время } } — какие главы читатель видел (отметка «Новая»)
   bookmarks: [], // закладки и цитаты: { id, volume, chapter, p, text, title, at }
   ambient: { sound: 'wind', volume: 0.5 }, // фоновый звук: что играть по кнопке (сам не включается)

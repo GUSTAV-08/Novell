@@ -12,6 +12,7 @@ import { createClient } from './github.js';
 import { loadWorkspace, buildWorkspace } from './workspace.js';
 import { toJsonFile } from './authoring.js';
 import { runPublish } from './ui.js';
+import { statsCard, mountStatsCard } from './stats.js';
 import * as chapters from './chapters.js';
 import * as characters from './characters.js';
 import * as codex from './codex.js';
@@ -292,6 +293,7 @@ function renderDashboard(ctx) {
         <div class="adm-status" role="status" aria-live="polite" hidden></div>
       </form>
     </section>
+    ${statsCard(ctx)}
     <section class="adm-card adm-notes">
       <h2>Как это работает</h2>
       <ul>
@@ -393,6 +395,7 @@ function route(info) {
   if (!section) {
     renderDashboard(ctx);
     mountCommentsCard(ctx);
+    mountStatsCard(ctx);
     return;
   }
   try {

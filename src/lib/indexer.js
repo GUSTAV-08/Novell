@@ -19,6 +19,7 @@ import {
 } from './content.js';
 import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
+import { isGoatCounterCode } from './analytics.js';
 
 export const WORDS_PER_MINUTE = 170;
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -777,6 +778,10 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
     description: siteRaw.description ?? excerpt(siteRaw.annotation ?? '', DESCRIPTION_LENGTH),
   } : null;
   if (site && !site.url) ctx.warnings.push('content/site.json: нет url сайта — превью ссылок для соцсетей и sitemap.xml не созданы');
+  const goatcounter = site?.analytics?.goatcounter;
+  if (goatcounter && !isGoatCounterCode(goatcounter)) {
+    ctx.warnings.push(`content/site.json: analytics.goatcounter «${goatcounter}» — нужен код сайта в GoatCounter (латиница в нижнем регистре, цифры и дефис), статистика пока не работает`);
+  }
   if (site?.url) {
     const pages = buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery });
     Object.assign(out, pages);

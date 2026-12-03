@@ -94,6 +94,7 @@ const SHELL = [
   'src/ui/shell.js',
   'src/ui/sound.js',
   'src/ui/spoiler-gates.js',
+  'src/ui/subscribe.js',
   'src/ui/toast.js',
   'src/views/article.js',
   'src/views/bookmarks.js',

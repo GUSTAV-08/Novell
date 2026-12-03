@@ -12,6 +12,7 @@ import { continueTarget, chapterKey } from '../lib/reader.js';
 import { parsePublishDate, formatPublishDate } from '../lib/news.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
 import { nextChapterNote } from '../ui/next-chapter.js';
+import { subscribeLinks } from '../ui/subscribe.js';
 
 const LATEST_COUNT = 7;
 
@@ -109,7 +110,7 @@ export function latestList(book) {
     }));
 }
 
-function latestChapters(book, fresh) {
+function latestChapters(site, book, fresh) {
   const volume = currentVolume(book);
   if (!volume) return '';
   const latest = latestList(book);
@@ -119,7 +120,7 @@ function latestChapters(book, fresh) {
       <div class="section-head">
         <h2 id="latest-title">Что нового${count ? html` <span class="badge-new badge-count">${count} ${plural(count, ['новая глава', 'новые главы', 'новых глав'])}</span>` : ''}</h2>
         <span class="section-links">
-          <a class="text-link" href="feed.xml" type="application/rss+xml">${raw(icons.rss)}RSS</a>
+          ${subscribeLinks(site, { compact: true })}
           <a class="text-link" href="#/read">Всё оглавление</a>
         </span>
       </div>
@@ -222,7 +223,7 @@ export async function mount(root) {
   root.innerHTML = String(html`
     ${cover(site, book)}
     <div class="page">
-      ${latestChapters(book, newChapterKeys(book))}
+      ${latestChapters(site, book, newChapterKeys(book))}
       ${heroes(characters.characters)}
       ${epigraph(site, book)}
       ${world(map, codex)}

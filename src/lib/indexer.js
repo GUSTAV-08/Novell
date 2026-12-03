@@ -22,7 +22,7 @@ import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
 import { buildStaticPages, sitemapXml, robotsTxt, indexNowKey, ogTags, OG_CARD, DESCRIPTION_LENGTH } from './static-pages.js';
-import { parseVerification } from './social.js';
+import { parseVerification, parseTelegramChannel } from './social.js';
 
 export { WORDS_PER_MINUTE, hashText };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
@@ -720,6 +720,9 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
     description: siteRaw.description ?? excerpt(siteRaw.annotation ?? '', DESCRIPTION_LENGTH),
   } : null;
   if (site && !site.url) ctx.warnings.push('content/site.json: нет url сайта — превью ссылок для соцсетей и sitemap.xml не созданы');
+  if (site && site.telegram !== undefined && site.telegram !== null && parseTelegramChannel(site.telegram) === null) {
+    ctx.warnings.push(`content/site.json: telegram «${String(site.telegram).slice(0, 60)}» — нужна ссылка на открытый канал вида https://t.me/имя (или @имя): пока у читателей только RSS`);
+  }
   const goatcounter = site?.analytics?.goatcounter;
   if (goatcounter && !isGoatCounterCode(goatcounter)) {
     ctx.warnings.push(`content/site.json: analytics.goatcounter «${goatcounter}» — нужен код сайта в GoatCounter (латиница в нижнем регистре, цифры и дефис), статистика пока не работает`);

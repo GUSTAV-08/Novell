@@ -13,6 +13,7 @@ import { icons, othala } from '../ui/icons.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
 import { formatPublishDate } from '../lib/news.js';
 import { nextChapterNote } from '../ui/next-chapter.js';
+import { subscribeLinks } from '../ui/subscribe.js';
 
 function continueCard(book, progress) {
   const target = continueTarget(book, progress);
@@ -96,7 +97,7 @@ function volumeSection(volume, progress, currentKey, fresh, book) {
 }
 
 export async function mount(root) {
-  const [book] = await Promise.all([getJSON('book'), loadStyle('src/styles/views/reader.css'), loadImageManifest()]);
+  const [book, site] = await Promise.all([getJSON('book'), getJSON('site').catch(() => null), loadStyle('src/styles/views/reader.css'), loadImageManifest()]);
   setTitle('Оглавление');
   const progress = store().get('progress');
   const last = progress.last;
@@ -110,7 +111,7 @@ export async function mount(root) {
         <p>Главы по порядку. Прочитанные отмечаются сами, место в каждой главе запоминается.</p>
         <p class="toc-links">
           <a class="text-link" href="#/bookmarks">${raw(icons.bookmark)}Мои закладки</a>
-          <a class="text-link" href="feed.xml" type="application/rss+xml">${raw(icons.rss)}RSS новых глав</a>
+          ${subscribeLinks(site, { compact: true })}
         </p>
       </header>
       ${continueCard(book, progress)}

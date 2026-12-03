@@ -256,6 +256,18 @@ test('коды подтверждения Google и Яндекса — в index.
   assert.equal(bad.errors.length, 0);
 });
 
+test('канал Telegram в site.json: неверная ссылка — предупреждение сборки, на страницах только RSS', () => {
+  const ok = build(withSite({ telegram: 'https://t.me/freydr_chronicles' }));
+  assert.ok(!ok.warnings.some((w) => w.includes('telegram')), ok.warnings.join('\n'));
+  assert.match(ok.files['s/read/1/1.html'], /href="https:\/\/t\.me\/freydr_chronicles"/);
+  const bad = build(withSite({ telegram: 'https://t.me/+AbCdEfGh123' }));
+  assert.ok(bad.warnings.some((w) => w.startsWith('content/site.json: telegram «https://t.me/+AbCdEfGh123»')), bad.warnings.join('\n'));
+  assert.doesNotMatch(bad.files['s/read/1/1.html'], /t\.me/);
+  assert.equal(bad.errors.length, 0);
+  assert.ok(!build(withSite({ telegram: '' })).warnings.some((w) => w.includes('telegram')));
+  assert.ok(build(withSite({ telegram: 5 })).warnings.some((w) => w.startsWith('content/site.json: telegram «5»')));
+});
+
 /** Путь файла, на который ведёт относительная ссылка со страницы; null — ссылка выходит выше корня сайта. */
 function resolveRef(page, ref) {
   const parts = page.split('/').slice(0, -1);

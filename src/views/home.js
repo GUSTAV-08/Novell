@@ -11,6 +11,7 @@ import { formatChapterHeading } from '../lib/book.js';
 import { continueTarget, chapterKey } from '../lib/reader.js';
 import { parsePublishDate, formatPublishDate } from '../lib/news.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
+import { nextChapterNote } from '../ui/next-chapter.js';
 
 const LATEST_COUNT = 7;
 
@@ -48,8 +49,13 @@ function continueAction(book) {
     </a>`;
 }
 
+/** Последний том, в котором уже есть главы: анонсированный пустой том не ломает главную. */
+function currentVolume(book) {
+  return [...book.volumes].reverse().find((v) => v.chapters.length) ?? book.volumes.at(-1);
+}
+
 function cover(site, book) {
-  const volume = book.volumes.at(-1);
+  const volume = currentVolume(book);
   const chapters = book.volumes.reduce((n, v) => n + v.chapters.length, 0);
   const words = book.volumes.reduce((n, v) => n + v.words, 0);
   const status = volume?.status === 'complete' ? 'завершён' : 'выходит прямо сейчас';
@@ -81,7 +87,7 @@ function latestList(book) {
 }
 
 function latestChapters(book, fresh) {
-  const volume = book.volumes.at(-1);
+  const volume = currentVolume(book);
   if (!volume) return '';
   const latest = latestList(book);
   const count = latest.filter(({ volume: v, chapter }) => fresh.has(chapterKey(v.number, chapter.id))).length;
@@ -94,6 +100,7 @@ function latestChapters(book, fresh) {
           <a class="text-link" href="#/read">Всё оглавление</a>
         </span>
       </div>
+      ${nextChapterNote(book)}
       <div class="home-volume-body">
         ${volume.cover ? html`
           <a class="volume-cover frame" href="#/read" aria-label="${volume.title}: оглавление">

@@ -82,6 +82,7 @@ const SHELL = [
   'src/ui/lightbox.js',
   'src/ui/mode.js',
   'src/ui/news.js',
+  'src/ui/next-chapter.js',
   'src/ui/quote-card.js',
   'src/ui/selection-menu.js',
   'src/ui/share.js',

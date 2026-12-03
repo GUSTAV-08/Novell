@@ -20,6 +20,7 @@ import { openQuoteCard } from '../ui/quote-card.js';
 import { toast } from '../ui/toast.js';
 import { addBookmark } from '../lib/bookmarks.js';
 import { shareUrl } from '../lib/share.js';
+import { nextChapterNote } from '../ui/next-chapter.js';
 
 /** Роутер не трогает прокрутку: читалка сама возвращает к нужному абзацу. */
 export const manageScroll = true;
@@ -102,7 +103,7 @@ function settingsPanel(reader) {
     </dialog>`;
 }
 
-function chapterNav(at) {
+function chapterNav(at, book) {
   const prev = at.prev
     ? html`<a class="chapter-nav-link is-prev" href="${chapterHref(at.prev)}" rel="prev">
         <span class="chapter-nav-dir">Предыдущая</span>
@@ -112,7 +113,7 @@ function chapterNav(at) {
     ? html`<a class="chapter-nav-link is-next" href="${chapterHref(at.next)}" rel="next">
         <span class="chapter-nav-dir">Следующая</span>
         <span class="chapter-nav-title">${formatChapterHeading(at.next.chapter)}</span></a>`
-    : html`<p class="chapter-nav-last">Это последняя опубликованная глава. Продолжение следует.</p>`;
+    : html`<div class="chapter-nav-last"><p>Это последняя опубликованная глава.</p>${nextChapterNote(book) || html`<p>Продолжение следует.</p>`}</div>`;
   return html`
     <nav class="chapter-nav" aria-label="Соседние главы">
       ${prev}${next}
@@ -217,7 +218,7 @@ export async function mount(root, { params, query }) {
           ${raw(divider())}
           <p class="chapter-end-note">Конец главы</p>
           <p class="share-row"><button class="share-button" type="button" data-share>${raw(icons.share)}<span>Поделиться главой</span></button></p>
-          ${chapterNav(at)}
+          ${chapterNav(at, book)}
         </footer>
       </article>
 

@@ -41,6 +41,28 @@ export function base64ToBytes(base64) {
   return bytes;
 }
 
+/** Сколько знаков текста отправлять в одном запросе дерева (кириллица — около мегабайта). */
+const TREE_PART = 500_000;
+
+/** Записи коммита — частями по TREE_PART знаков (файл больше — отдельной частью), порядок сохраняется. */
+function treeParts(entries) {
+  const parts = [];
+  let part = [];
+  let size = 0;
+  for (const entry of entries) {
+    const length = entry.content?.length ?? 0;
+    if (part.length && size + length > TREE_PART) {
+      parts.push(part);
+      part = [];
+      size = 0;
+    }
+    part.push(entry);
+    size += length;
+  }
+  if (part.length || !parts.length) parts.push(part);
+  return parts;
+}
+
 /**
  * @param {{ token: string, owner: string, repo: string, branch?: string, fetchImpl?: typeof fetch }} options
  */
@@ -111,17 +133,22 @@ export function createClient({ token, owner, repo, branch = 'main', fetchImpl = 
     /**
      * Один коммит со всеми изменениями. entries: { path, content } (текст), { path, sha } (готовый blob)
      * или { path, sha: null } (удалить). Ветка сдвигается только вперёд — чужие изменения не затираются.
+     * Большой коммит (название сайта или канал меняют все страницы s/ — мегабайты текста) уходит
+     * несколькими деревьями, каждое поверх предыдущего: запрос не упирается в лимит времени GitHub.
      */
     async commit({ base, entries, message }) {
-      const tree = await call('POST', `${repoPath}/git/trees`, {
-        base_tree: base.tree,
-        tree: entries.map(({ path, content, sha }) => (content !== undefined
-          ? { path, mode: '100644', type: 'blob', content }
-          : { path, mode: '100644', type: 'blob', sha })),
-      });
-      const commit = await call('POST', `${repoPath}/git/commits`, { message, tree: tree.sha, parents: [base.commit] });
+      let tree = base.tree;
+      for (const part of treeParts(entries)) {
+        tree = (await call('POST', `${repoPath}/git/trees`, {
+          base_tree: tree,
+          tree: part.map(({ path, content, sha }) => (content !== undefined
+            ? { path, mode: '100644', type: 'blob', content }
+            : { path, mode: '100644', type: 'blob', sha })),
+        })).sha;
+      }
+      const commit = await call('POST', `${repoPath}/git/commits`, { message, tree, parents: [base.commit] });
       await call('PATCH', `${repoPath}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit.sha, force: false });
-      return { commit: commit.sha, tree: tree.sha, url: `https://github.com/${owner}/${repo}/commit/${commit.sha}` };
+      return { commit: commit.sha, tree, url: `https://github.com/${owner}/${repo}/commit/${commit.sha}` };
     },
   };
 }

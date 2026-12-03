@@ -6,9 +6,9 @@ import { getJSON, getText } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
 import { store } from '../core/store.js';
-import { parseBlocks, renderBlocks, escapeHtml } from '../lib/markdown.js';
-import { formatChapterHeading } from '../lib/book.js';
-import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter } from '../lib/reader.js';
+import { renderBlocks, escapeHtml } from '../lib/markdown.js';
+import { formatChapterHeading, chapterBlocks } from '../lib/book.js';
+import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter, neighbourTitle } from '../lib/reader.js';
 import { icons, emblem, divider } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
 import { attachSelectionMenu } from '../ui/selection-menu.js';
@@ -107,12 +107,12 @@ function chapterNav(at, book) {
   const prev = at.prev
     ? html`<a class="chapter-nav-link is-prev" href="${chapterHref(at.prev)}" rel="prev">
         <span class="chapter-nav-dir">Предыдущая</span>
-        <span class="chapter-nav-title">${formatChapterHeading(at.prev.chapter)}</span></a>`
+        <span class="chapter-nav-title">${neighbourTitle(at, at.prev)}</span></a>`
     : '';
   const next = at.next
     ? html`<a class="chapter-nav-link is-next" href="${chapterHref(at.next)}" rel="next">
         <span class="chapter-nav-dir">Следующая</span>
-        <span class="chapter-nav-title">${formatChapterHeading(at.next.chapter)}</span></a>`
+        <span class="chapter-nav-title">${neighbourTitle(at, at.next)}</span></a>`
     : html`<div class="chapter-nav-last"><p>Это последняя опубликованная глава.</p>${nextChapterNote(book) || html`<p>Продолжение следует.</p>`}</div>`;
   return html`
     <nav class="chapter-nav" aria-label="Соседние главы">
@@ -212,7 +212,7 @@ export async function mount(root, { params, query }) {
           ${raw(divider())}
         </header>
         <div class="chapter-text">
-          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
+          ${raw(renderBlocks(chapterBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
         </div>
         <footer class="chapter-end">
           ${raw(divider())}

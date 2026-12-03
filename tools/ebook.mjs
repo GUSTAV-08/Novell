@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseBlocks } from '../src/lib/markdown.js';
+import { chapterBlocks } from '../src/lib/book.js';
 import { buildEpub, buildFb2 } from '../src/lib/ebook.js';
 import { createZip } from '../src/lib/zip.js';
 import { slugify } from '../src/lib/slug.js';
@@ -40,7 +40,7 @@ export async function buildVolumeFiles({ root = ROOT, volume: number = 1, date =
   const image = (id, file) => (manifest.images?.[id] ? { file, bytes: PLACEHOLDER_JPEG, mediaType: 'image/jpeg' } : null);
 
   const chapters = volume.chapters.filter((c) => !c.draft)
-    .map((c) => ({ id: c.id, label: c.label, title: c.title, blocks: parseBlocks(read(c.file)) }));
+    .map((c) => ({ id: c.id, label: c.label, title: c.title, blocks: chapterBlocks(read(c.file)) }));
   const byId = new Map(gallery.items.map((item) => [item.id, item]));
   const refs = [...new Set(chapters.flatMap((c) => c.blocks.filter((b) => b.type === 'figure' && b.ref).map((b) => b.ref)))].filter((ref) => byId.has(ref));
   const figures = {};

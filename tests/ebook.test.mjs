@@ -144,3 +144,33 @@ test('книги тома — корректный XML: каждый докум�
   for (const doc of documents) assert.deepEqual(xmlProblems(text(doc.data)), [], doc.name);
   assert.deepEqual(xmlProblems(fb2), [], 'FB2');
 });
+
+test('глава с шапкой (дата выхода из админки) попадает в EPUB и FB2 без шапки', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freydr-ebook-'));
+  const write = (rel, data) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  write('data/site.json', { title: 'Хроники Фрейдра', author: 'Автор', url: 'https://example.org/' });
+  write('data/gallery.json', { items: [] });
+  write('data/images.json', { images: {} });
+  write('data/book.json', { volumes: [{ number: 2, title: 'Том II', chapters: [
+    { id: 1, label: 'Глава 1', title: 'Новый лёд', file: 'content/book/vol-2/001-novyj-lyod.md' },
+  ] }] });
+  write('content/book/vol-2/001-novyj-lyod.md', '---\npublishedAt: "2026-12-02T18:00+05:00"\n---\n# Глава 1. Новый лёд\n\nЛёд треснул.\n');
+  try {
+    const { epub, fb2 } = await buildVolumeFiles({ root, volume: 2 });
+    const chapter = readZip(epub).find((f) => /chapter.*\.xhtml$/.test(f.name));
+    assert.ok(chapter, 'глава в EPUB');
+    assert.match(text(chapter.data), /Лёд треснул/);
+    assert.doesNotMatch(text(chapter.data), /publishedAt|2026-12-02/);
+    assert.match(fb2, /Лёд треснул/);
+    assert.doesNotMatch(fb2, /publishedAt|2026-12-02T18/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

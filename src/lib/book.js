@@ -2,6 +2,16 @@
  * Разбор заголовков глав: «Глава 12. След взрослого» → { number: 12, label, title }.
  * Терпим к «грязным» заголовкам из исходника: "# #  69 Эльвира", "ГЛава 48", "66. …".
  */
+import { parseBlocks } from './markdown.js';
+import { parseFrontMatter } from './frontmatter.js';
+
+/**
+ * Файл главы → блоки текста для читалки и книг EPUB/FB2. Шапка «---» с датой выхода и прочим
+ * (её пишет админка) — служебная, читателю не показывается.
+ */
+export function chapterBlocks(source) {
+  return parseBlocks(parseFrontMatter(source).body);
+}
 
 // \b в JS понимает только латиницу, поэтому границу слова задаём явно.
 const END_OF_WORD = '(?=$|[\\s.:—–-])';

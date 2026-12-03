@@ -266,6 +266,11 @@
     align-items: start;
   }
 
+  /* У текущего тома ещё нет обложки — список на всю ширину, а не в колонку под обложку */
+  .home-volume-body > .rows:only-child {
+    grid-column: 1 / -1;
+  }
+
   .volume-cover {
     aspect-ratio: 3 / 4;
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseFrontMatter, stringifyFrontMatter } from '../src/lib/frontmatter.js';
 import {
   chapterHeading, composeChapter, parseChapterFile, chapterFileName, composeArticle, parseArticleFile,
-  cleanObject, uniqueId, gitBlobSha, nextChapterNumber,
+  cleanObject, uniqueId, gitBlobSha, nextChapterNumber, toPublishedAt, splitPublishedAt,
 } from '../src/admin/authoring.js';
 
 /* ---------- front matter ---------- */
@@ -149,4 +149,26 @@ test('файл главы: дата публикации в шапке', () => {
   assert.equal(text, '---\npublishedAt: 2026-12-03\n---\n# Глава 74. Снег\n\nАбзац.\n');
   assert.equal(parseChapterFile(text).publishedAt, '2026-12-03');
   assert.equal(parseChapterFile('---\npublished: 2026-11-01\n---\n# Глава 1. А\n\nБ\n').publishedAt, '2026-11-01');
+});
+
+/* ---------- расписание: дата и время в форме главы ---------- */
+
+test('дата и время из формы → publishedAt со смещением пояса автора', () => {
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, -300), '2026-12-11T18:00+05:00');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, 0), '2026-12-11T18:00+00:00');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, 210), '2026-12-11T18:00-03:30');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00:00' }, -300), '2026-12-11T18:00+05:00', 'секунды отбрасываются');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '' }, -300), '2026-12-11', 'без времени — только дата');
+  assert.equal(toPublishedAt({ date: '', time: '18:00' }, -300), '', 'без даты — пусто');
+});
+
+test('publishedAt → дата и время в поясе автора, через полночь тоже', () => {
+  assert.deepEqual(splitPublishedAt('2026-12-11T18:00+05:00', -300), { date: '2026-12-11', time: '18:00' });
+  assert.deepEqual(splitPublishedAt('2026-12-11T01:30+05:00', 0), { date: '2026-12-10', time: '20:30' }, 'назад через полночь');
+  assert.deepEqual(splitPublishedAt('2026-12-11T22:00-03:30', -300), { date: '2026-12-12', time: '06:30' }, 'вперёд через полночь');
+  assert.deepEqual(splitPublishedAt('2026-12-11T18:30', -300), { date: '2026-12-11', time: '23:30' }, 'старый формат без смещения — UTC');
+  assert.deepEqual(splitPublishedAt('2026-12-11', -300), { date: '2026-12-11', time: '' });
+  assert.deepEqual(splitPublishedAt('', -300), { date: '', time: '' });
+  assert.deepEqual(splitPublishedAt('мусор', -300), { date: '', time: '' });
+  assert.equal(toPublishedAt(splitPublishedAt('2026-12-11T18:00+05:00', -300), -300), '2026-12-11T18:00+05:00', 'туда и обратно');
 });

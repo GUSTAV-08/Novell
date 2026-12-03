@@ -5,6 +5,7 @@
 import { parseFrontMatter, stringifyFrontMatter } from '../lib/frontmatter.js';
 import { parseChapterHeading } from '../lib/book.js';
 import { slugify } from '../lib/slug.js';
+import { parsePublishDate, hasPublishTime } from '../lib/news.js';
 
 /* ---------------- Главы ---------------- */
 
@@ -38,6 +39,30 @@ export function normalizeText(text) {
 export function composeChapter({ kind = 'chapter', number, title = '', draft = false, publishedAt = '', text = '' }) {
   const body = `# ${chapterHeading({ kind, number, title })}\n\n${normalizeText(text)}\n`;
   return stringifyFrontMatter({ publishedAt: String(publishedAt ?? '').trim() || undefined, draft: draft ? true : undefined }, body);
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * Дата и время из формы главы (по часам автора) → publishedAt: «2026-12-11T18:00+05:00».
+ * Без времени — только дата (публикуется сразу), без даты — пусто.
+ * offsetMinutes — как у Date#getTimezoneOffset() (для UTC+5 это −300).
+ */
+export function toPublishedAt({ date = '', time = '' } = {}, offsetMinutes = 0) {
+  if (!date) return '';
+  if (!time) return date;
+  const minutes = -offsetMinutes;
+  const abs = Math.abs(minutes);
+  return `${date}T${time.slice(0, 5)}${minutes < 0 ? '-' : '+'}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+
+/** publishedAt → { date, time } для формы, в часовом поясе автора; дата без времени остаётся как есть. */
+export function splitPublishedAt(value, offsetMinutes = 0) {
+  const at = parsePublishDate(value);
+  if (!at) return { date: '', time: '' };
+  if (!hasPublishTime(value)) return { date: String(value).trim(), time: '' };
+  const local = new Date(at.getTime() - offsetMinutes * 60000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
 /** Файл главы → поля редактора (вид, номер, название, черновик, текст без заголовка). */

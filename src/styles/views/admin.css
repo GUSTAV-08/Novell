@@ -228,6 +228,17 @@
   border-radius: var(--radius-round);
 }
 
+/* Глава по расписанию: спокойнее, чем «черновик» */
+.adm-badge-scheduled {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* Когда глава появится у читателей — под датой и временем */
+.adm-schedule {
+  color: var(--text);
+}
+
 .adm-empty {
   color: var(--text-muted);
 }

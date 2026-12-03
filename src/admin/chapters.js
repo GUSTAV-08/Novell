@@ -4,7 +4,9 @@
 import { html } from '../core/dom.js';
 import {
   CHAPTER_KINDS, composeChapter, parseChapterFile, chapterFileName, nextChapterNumber, chapterHeading, toJsonFile,
+  toPublishedAt, splitPublishedAt,
 } from './authoring.js';
+import { parsePublishDate, describeNext } from '../lib/news.js';
 import {
   input, select, checkbox, textarea, readForm, renderPreview, wordStats, insertAtCursor, drafts, draftBanner,
   runPublish, guardUnsaved, MARKDOWN_HELP, imageOptions, spoilerPicker, bindSpoilerPicker,
@@ -16,6 +18,26 @@ const book = (ctx) => ctx.build.outputs['book.json'];
 function today() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** Смещение пояса автора (как Date#getTimezoneOffset) в момент publishedAt — с учётом перехода на летнее время. */
+function offsetAt(value) {
+  return (parsePublishDate(value) ?? new Date()).getTimezoneOffset();
+}
+
+/** Поля формы «Дата» и «Время» (по часам автора) → publishedAt со смещением. */
+function composeWhen(date, time) {
+  const offset = date && time ? new Date(`${date}T${time.slice(0, 5)}`).getTimezoneOffset() : 0;
+  return toPublishedAt({ date, time }, Number.isFinite(offset) ? offset : 0);
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+const SHORT_TIME = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+/** «11 дек., 18:00» — для отметки в списке глав. */
+function shortWhen(value) {
+  const at = parsePublishDate(value);
+  return at ? `${SHORT_DAY.format(at)}, ${SHORT_TIME.format(at)}` : '';
 }
 
 export function render(ctx, { a, b }) {
@@ -48,6 +70,7 @@ function list(ctx) {
                 <a href="#/admin/chapters/${v.number}/${c.id}">
                   <span class="adm-list-title">${[c.label, c.title].filter(Boolean).join('. ')}</span>
                   ${c.draft ? html`<span class="adm-badge">черновик</span>` : ''}
+                  ${c.scheduled && !c.draft ? html`<span class="adm-badge adm-badge-scheduled">по расписанию · ${shortWhen(c.publishedAt)}</span>` : ''}
                   <span class="adm-list-meta">${c.words.toLocaleString('ru')} сл.</span>
                 </a>
               </li>`)}
@@ -78,6 +101,12 @@ function editor(ctx, target) {
   const fields = original
     ? { ...original, number: Number.parseInt(chapter.id, 10), volume: volume.number }
     : { kind: 'chapter', number: nextChapterNumber(volume.chapters), title: '', draft: false, publishedAt: today(), text: '', volume: volume.number };
+  // Дата и время — в поясе автора; publishedAt приводится к виду, который сохранит форма (иначе «есть правки» сразу)
+  const when = splitPublishedAt(fields.publishedAt, offsetAt(fields.publishedAt));
+  fields.publishDate = when.date;
+  fields.publishTime = when.time;
+  fields.publishedAt = composeWhen(when.date, when.time);
+  const live = Boolean(chapter && !chapter.draft && !chapter.scheduled);
   const draftKey = `chapter:${path ?? 'new'}`;
   const galleryItems = ctx.build.outputs['gallery.json'].items;
 
@@ -93,9 +122,11 @@ function editor(ctx, target) {
       </div>
       <p class="adm-hint" data-heading></p>
       <div class="adm-row">
-        ${input({ name: 'publishedAt', label: 'Дата публикации', value: fields.publishedAt, type: 'date', hint: 'Глава с датой за последние 7 дней получает отметку «Новая» и попадает в RSS-ленту сверху. Можно оставить пустой.' })}
+        ${input({ name: 'publishDate', label: 'Дата публикации', value: fields.publishDate, type: 'date', hint: 'Подпись главы: вышедшие за последние 7 дней получают отметку «Новая» и встают в RSS-ленте сверху.' })}
+        ${input({ name: 'publishTime', label: 'Время выхода', value: fields.publishTime, type: 'time', attrs: 'step="900"', hint: 'По вашим часам. Пусто — глава выходит сразу; время в будущем — выйдет сама в этот момент.' })}
         ${checkbox({ name: 'draft', label: 'Черновик — не показывать читателям', checked: fields.draft })}
       </div>
+      <p class="adm-hint adm-schedule" data-schedule aria-live="polite"></p>
       <div class="adm-text-tools">
         <label class="adm-label" for="adm-chapter-text">Текст главы</label>
         <div class="adm-inline">
@@ -117,7 +148,7 @@ function editor(ctx, target) {
       <p class="adm-hint" data-stats></p>
       ${MARKDOWN_HELP}
       <div class="adm-actions">
-        <button class="btn btn-primary" type="submit">${chapter ? 'Опубликовать правки' : 'Опубликовать главу'}</button>
+        <button class="btn btn-primary" type="submit" data-submit>${chapter ? 'Опубликовать правки' : 'Опубликовать главу'}</button>
         ${chapter ? html`<a class="btn" href="#/read/${volume.number}/${chapter.id}" target="_blank" rel="noopener">Открыть на сайте ↗</a>` : ''}
         ${chapter ? html`<button class="btn adm-danger" type="button" data-delete>Удалить главу</button>` : ''}
       </div>
@@ -132,10 +163,42 @@ function editor(ctx, target) {
   const panel = form.querySelector('.adm-status');
   const split = form.querySelector('.adm-split');
 
+  const scheduleEl = form.querySelector('[data-schedule]');
+  const submitButton = form.querySelector('[data-submit]');
+
   const current = () => {
     const data = readForm(form);
-    return { ...data, number: data.number, volume: data.volume };
+    return { ...data, publishedAt: composeWhen(data.publishDate, data.publishTime) };
   };
+
+  /** Когда глава появится у читателей: строка под датой и надпись на кнопке. */
+  function schedule(data = current()) {
+    const at = parsePublishDate(data.publishedAt);
+    const now = Date.now();
+    if (!data.draft && data.publishTime && at && at.getTime() > now) {
+      const { when, relative } = describeNext({ at: at.toISOString() }, now);
+      return { scheduled: true, when, relative, text: `Появится на сайте ${when} — ${relative} (обычно с задержкой до 20 минут).${live ? ' Сейчас глава на сайте: до этого времени читатели её не увидят.' : ''}` };
+    }
+    let text = '';
+    if (data.draft) text = 'Черновик: читатели не увидят главу, пока не снимете отметку.';
+    else if (data.publishTime && !data.publishDate) text = 'Укажите дату — без неё время не учитывается.';
+    else if (data.publishTime) text = live ? '' : 'Время уже прошло — глава выйдет сразу.';
+    else if (data.publishDate > today()) text = 'Без времени глава выйдет сразу, но будет подписана этой датой. Чтобы выпустить её позже, укажите время.';
+    else if (!live) text = 'Без времени глава выйдет сразу после публикации.';
+    return { scheduled: false, text };
+  }
+  function refreshSchedule() {
+    const state = schedule();
+    scheduleEl.textContent = state.text;
+    scheduleEl.hidden = !state.text;
+    submitButton.textContent = state.scheduled ? 'Запланировать' : chapter ? 'Опубликовать правки' : 'Опубликовать главу';
+  }
+  refreshSchedule();
+  for (const type of ['input', 'change']) {
+    form.addEventListener(type, (event) => {
+      if (['publishDate', 'publishTime', 'draft'].includes(event.target.name)) refreshSchedule();
+    });
+  }
   const snapshot = (f) => JSON.stringify([f.volume, f.number, f.kind, f.title, f.draft, f.publishedAt ?? '', f.text]);
   let saved = snapshot(fields);
   const dirty = () => snapshot(current()) !== saved;
@@ -165,6 +228,7 @@ function editor(ctx, target) {
         else el.value = value ?? '';
       }
       refreshPreview();
+      refreshSchedule();
     },
   });
 
@@ -188,6 +252,7 @@ function editor(ctx, target) {
     if (!Number.isInteger(data.number) || data.number < 0) problems.push('Номер главы — целое число от 0.');
     if (!data.text.trim()) problems.push('Текст главы пустой.');
     if (data.kind === 'other' && !data.title.trim()) problems.push('Для своего заголовка заполните поле «Название».');
+    if (data.publishTime && !data.publishDate) problems.push('Укажите дату выхода — без неё время не учитывается.');
     const dir = volumeDir(ctx, data.volume);
     const targetVolume = book(ctx).volumes.find((v) => v.number === data.volume);
     const sameSlot = chapter && volume.number === data.volume && Number.parseInt(chapter.id, 10) === data.number;
@@ -203,14 +268,18 @@ function editor(ctx, target) {
     const newPath = sameSlot ? path : `content/book/${dir}/${chapterFileName(data.number, data.title || data.kind)}`;
     const text = composeChapter({ ...data, number: data.number });
     const heading = chapterHeading(data);
+    const planned = schedule(data);
     const result = await runPublish(ctx, {
-      message: `${chapter ? 'Правка' : 'Новая глава'}: ${heading}`,
+      message: `${planned.scheduled ? 'По расписанию' : chapter ? 'Правка' : 'Новая глава'}: ${heading}`,
       apply: ({ files }) => {
         if (path && path !== newPath) files.delete(path);
         files.set(newPath, text);
       },
     }, panel);
     if (result && !result.unchanged) {
+      if (planned.scheduled) {
+        panel.insertAdjacentHTML('afterbegin', String(html`<p class="adm-status-text"><strong>Глава запланирована:</strong> появится на сайте ${planned.when} — ${planned.relative}. До этого её не будет ни в оглавлении, ни в RSS, ни в поиске.</p>`));
+      }
       saved = snapshot(data);
       drafts.clear(draftKey);
       const id = String(data.number);

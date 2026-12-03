@@ -20,6 +20,7 @@ export const getMode = () => (document.documentElement.dataset.mode === 'lite' ?
 
 async function apply(mode) {
   document.documentElement.dataset.mode = mode;
+  window.dispatchEvent(new CustomEvent('freydr:mode', { detail: mode }));
   if (mode === 'standard') {
     ambient ??= await import('./ambient.js');
     await ambient.enable(scene);

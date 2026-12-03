@@ -801,3 +801,14 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.adm-comments {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.adm-comments h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+}

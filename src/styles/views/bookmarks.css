@@ -58,22 +58,6 @@
   margin: var(--space-3) 0 0;
 }
 
-.btn-small {
-  min-height: 2.5rem;
-  padding: 0 var(--space-4);
-  font-size: var(--fs-small);
-}
-
-.btn-small .icon {
-  width: 1.05em;
-  height: 1.05em;
-}
-
-.btn-quiet {
-  color: var(--text-muted);
-  border-color: transparent;
-}
-
 .bookmarks-export {
   display: inline-flex;
   align-items: center;

@@ -8,6 +8,7 @@ import { emblem } from './icons.js';
 import { initToasts, toast } from './toast.js';
 import { initShare } from './share.js';
 import { initSpoilerGates } from './spoiler-gates.js';
+import { loadSound } from './sound.js';
 
 const SECTION_OF_ROUTE = {
   toc: 'read',
@@ -170,6 +171,14 @@ function initSpoilers() {
   });
 }
 
+/** Кнопка фонового звука в шапке: модуль звука загружается только по первому нажатию. */
+function initSoundButton() {
+  const button = $('[data-sound-toggle]');
+  if (!button) return;
+  // Состояние кнопки обновляет сам модуль звука — и при включении из панели «Аа» читалки
+  button.addEventListener('click', async () => (await loadSound()).toggle());
+}
+
 /** Связь пропала или вернулась — коротко сообщаем, что сохранённое по-прежнему читается. */
 function initConnectionNotices() {
   window.addEventListener('offline', () => toast('Нет подключения к интернету. Открытые раньше главы и страницы доступны без сети.'));
@@ -182,6 +191,7 @@ export function initShell() {
   initSpoilers();
   initSpoilerGates();
   initShare();
+  initSoundButton();
   initConnectionNotices();
   // «Перейти к содержанию» не меняет адрес (иначе hash-маршрутизатор принял бы его за страницу)
   $('.skip-link')?.addEventListener('click', (event) => {

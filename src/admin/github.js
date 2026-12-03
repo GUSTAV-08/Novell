@@ -75,6 +75,13 @@ export function createClient({ token, owner, repo, branch = 'main', fetchImpl = 
     branch,
     webUrl: `https://github.com/${owner}/${repo}`,
     user: () => call('GET', '/user'),
+
+    /** GraphQL — для того, чего нет в REST (категории GitHub Discussions). */
+    async graphql(query, variables = {}) {
+      const data = await call('POST', '/graphql', { query, variables });
+      if (data?.errors?.length) throw new GitHubError(data.errors.map((e) => e.message).join('; '));
+      return data?.data;
+    },
     repository: () => call('GET', repoPath),
 
     /** Последний коммит ветки и его дерево. */

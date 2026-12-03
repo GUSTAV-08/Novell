@@ -357,3 +357,21 @@
   padding: var(--space-5) var(--space-4);
   color: var(--text-muted);
 }
+
+/* Кнопка фонового звука: только «Стандарт»; значок «звук идёт» — когда включён */
+:root[data-mode='lite'] .sound-toggle {
+  display: none;
+}
+
+.sound-toggle .icon-sound-on,
+.sound-toggle[aria-pressed='true'] .icon-sound-off {
+  display: none;
+}
+
+.sound-toggle[aria-pressed='true'] .icon-sound-on {
+  display: block;
+}
+
+.sound-toggle[aria-pressed='true'] {
+  color: var(--accent-strong);
+}

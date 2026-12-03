@@ -12,6 +12,10 @@ import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter }
 import { icons, emblem, divider } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
 import { attachSelectionMenu } from '../ui/selection-menu.js';
+import { attachGlossary } from '../ui/glossary.js';
+import { mountComments, discussionTerm } from '../ui/comments.js';
+import { loadSound, loadedSound } from '../ui/sound.js';
+import { createLinkResolver } from '../lib/links.js';
 import { openQuoteCard } from '../ui/quote-card.js';
 import { toast } from '../ui/toast.js';
 import { addBookmark } from '../lib/bookmarks.js';
@@ -49,6 +53,9 @@ function minutesText(n) {
 /* Разметка                                                             */
 /* ------------------------------------------------------------------ */
 
+// Фоновый звук (src/ui/ambient-sound.js загружается только по первому выбору)
+const SOUND_CHOICES = [['off', 'Тишина'], ['wind', 'Ветер'], ['fire', 'Костёр'], ['storm', 'Буря']];
+
 function settingsPanel(reader) {
   return html`
     <dialog class="reader-settings" id="reader-settings" aria-labelledby="rs-title">
@@ -75,6 +82,18 @@ function settingsPanel(reader) {
           <button type="button" data-size="1" aria-label="Увеличить текст">А+</button>
         </div>
       </div>
+      <fieldset class="rs-group rs-sound">
+        <legend>Фоновый звук</legend>
+        <div class="segmented">
+          ${SOUND_CHOICES.map(([value, label]) => html`
+            <label class="seg">
+              <input type="radio" name="ambient-sound" value="${value}" ${value === 'off' ? 'checked' : ''}>
+              <span>${label}</span>
+            </label>`)}
+        </div>
+        <label class="rs-volume"><span>Громкость</span><input type="range" name="ambient-volume" min="0" max="1" step="0.05" value="${store().get('ambient.volume')}"></label>
+        <p class="rs-note">Звук рождается прямо в браузере — ничего не скачивается. Только в режиме «Стандарт».</p>
+      </fieldset>
       <label class="rs-toggle rs-swipe">
         <input type="checkbox" name="swipe" ${reader.swipe ? 'checked' : ''}>
         Листать главы свайпом влево и вправо
@@ -145,8 +164,9 @@ function notFound(root, params) {
 /* ------------------------------------------------------------------ */
 
 export async function mount(root, { params, query }) {
-  const [book] = await Promise.all([
+  const [book, site] = await Promise.all([
     getJSON('book'),
+    getJSON('site').catch(() => null),
     loadStyle('src/styles/views/reader.css'),
     loadStyle('src/styles/quote-card.css'),
     loadImageManifest(),
@@ -161,6 +181,10 @@ export async function mount(root, { params, query }) {
     getText(chapter.file, chapter.hash),
     chapter.figures?.length ? getJSON('gallery') : null,
   ]);
+  // Ссылки [[…]] в главе открывают мини-карточки Кодекса — индексы нужны, только если ссылки есть
+  const hasLinks = /\[\[(?!\])/.test(text.replace(/!\[\[[^\]]*\]\]/g, ''));
+  const [characters, codex] = hasLinks ? await Promise.all([getJSON('characters'), getJSON('codex')]) : [null, null];
+  const resolveLink = hasLinks ? createLinkResolver({ characters: characters.characters, articles: codex.articles }) : undefined;
 
   const key = chapterKey(volume.number, chapter.id);
   const heading = formatChapterHeading(chapter);
@@ -187,7 +211,7 @@ export async function mount(root, { params, query }) {
           ${raw(divider())}
         </header>
         <div class="chapter-text">
-          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery) }))}
+          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
         </div>
         <footer class="chapter-end">
           ${raw(divider())}
@@ -196,6 +220,11 @@ export async function mount(root, { params, query }) {
           ${chapterNav(at)}
         </footer>
       </article>
+
+      <section class="comments" aria-labelledby="comments-title">
+        <h2 id="comments-title">${raw(icons.comment)}Обсуждение главы</h2>
+        <div class="comments-body"><p class="comments-note">Комментарии загрузятся, когда вы дочитаете до конца главы.</p></div>
+      </section>
 
       ${readerDock(at)}
       ${settingsPanel(reader)}
@@ -216,6 +245,7 @@ export async function mount(root, { params, query }) {
   function applyStyle() {
     const r = store().get('reader');
     document.documentElement.dataset.readerTheme = r.theme;
+    window.dispatchEvent(new CustomEvent('freydr:reader-theme', { detail: r.theme }));
     themeMeta?.setAttribute('content', THEME_COLOR[r.theme] ?? THEME_COLOR.obsidian);
     article.style.setProperty('--reader-font', FONTS[r.font] ?? FONTS.garamond);
     article.style.setProperty('--reader-size', `${clampSize(r.fontSize)}px`);
@@ -378,17 +408,33 @@ export async function mount(root, { params, query }) {
     offsets = null;
     if (p > 0) scrollToParagraph(p);
   };
-  dialog.addEventListener('change', (event) => {
+  dialog.addEventListener('change', async (event) => {
     const input = event.target;
+    if (input.name === 'ambient-sound') {
+      const sound = await loadSound();
+      if (input.value === 'off') sound.stop();
+      else await sound.play(input.value);
+      return;
+    }
+    if (input.name === 'ambient-volume') return;
     if (input.name === 'swipe') store().set('reader.swipe', input.checked);
     else if (input.type === 'radio') keepPlace(() => store().set(`reader.${input.name}`, input.value));
   });
+  dialog.querySelector('[name="ambient-volume"]').addEventListener('input', async (event) => {
+    (await loadSound()).setVolume(event.target.value);
+  });
+  const syncSound = () => {
+    const sound = loadedSound()?.state();
+    const playing = sound?.playing ? sound.sound : 'off';
+    for (const input of dialog.querySelectorAll('input[name="ambient-sound"]')) input.checked = input.value === playing;
+  };
+  settingsButton.addEventListener('click', syncSound);
   dialog.querySelectorAll('[data-size]').forEach((button) => button.addEventListener('click', () => {
     keepPlace(() => store().set('reader.fontSize', clampSize(store().get('reader.fontSize') + Number(button.dataset.size))));
   }));
   dialog.querySelector('[data-reset-reader]').addEventListener('click', () => {
     keepPlace(() => store().reset('reader'));
-    for (const input of dialog.querySelectorAll('input[type="radio"]')) input.checked = store().get(`reader.${input.name}`) === input.value;
+    for (const input of dialog.querySelectorAll('input[type="radio"]:not([name^="ambient"])')) input.checked = store().get(`reader.${input.name}`) === input.value;
     dialog.querySelector('input[name="swipe"]').checked = store().get('reader.swipe');
   });
 
@@ -437,6 +483,13 @@ export async function mount(root, { params, query }) {
     store().flush();
     toast('Сохранено в закладки. Все закладки — в оглавлении, «Мои закладки».');
   };
+  const detachComments = mountComments(root.querySelector('.comments'), {
+    term: discussionTerm(volume.number, chapter.id),
+    site,
+    readerTheme: () => store().get('reader').theme,
+    lite: () => document.documentElement.dataset.mode === 'lite',
+  });
+  const detachGlossary = hasLinks ? attachGlossary(textEl, { characters: characters.characters, codex }) : () => {};
   const detachSelection = attachSelectionMenu(textEl, {
     onBookmark: bookmark,
     onQuote: ({ text }) => openQuoteCard({
@@ -458,6 +511,8 @@ export async function mount(root, { params, query }) {
 
   return () => {
     detachSelection();
+    detachGlossary();
+    detachComments();
     save();
     store().flush();
     clearTimeout(saveTimer);

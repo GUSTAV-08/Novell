@@ -9,9 +9,11 @@ import { normalizeText } from './search.js';
  *   characters?: { id: string, name: string, fullName?: string, aliases?: string[] }[],
  *   articles?: { id: string, category: string, title: string, aliases?: string[] }[],
  * }} sources
+ * @param {{ toHref?: (route: string) => string }} [options] — адрес по маршруту «characters/<id>»
+ *   или «codex/<раздел>/<id>»: в приложении «#/…», на статических страницах — «…/s/….html»
  * @returns {(target: string) => string | null}
  */
-export function createLinkResolver({ characters = [], articles = [] }) {
+export function createLinkResolver({ characters = [], articles = [] }, { toHref = (route) => `#/${route}` } = {}) {
   const byName = new Map();
   const byPath = new Map();
   const add = (name, href) => {
@@ -20,11 +22,11 @@ export function createLinkResolver({ characters = [], articles = [] }) {
   };
 
   for (const character of characters) {
-    const href = `#/characters/${character.id}`;
+    const href = toHref(`characters/${character.id}`);
     [character.name, character.fullName, ...(character.aliases ?? [])].forEach((name) => name && add(name, href));
   }
   for (const article of articles) {
-    const href = `#/codex/${article.category}/${article.id}`;
+    const href = toHref(`codex/${article.category}/${article.id}`);
     byPath.set(`${article.category}/${article.id}`, href);
     [article.title, ...(article.aliases ?? [])].forEach((name) => name && add(name, href));
   }

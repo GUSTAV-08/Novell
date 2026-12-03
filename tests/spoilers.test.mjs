@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChapterRef, readingFrontier, gateState, normalizeRef } from '../src/lib/spoilers.js';
+import { parseChapterRef, readingFrontier, gateState, normalizeRef, spoilerLabel } from '../src/lib/spoilers.js';
 import { renderInline } from '../src/lib/markdown.js';
 import { excerpt } from '../src/lib/content.js';
 
@@ -59,4 +59,13 @@ test('разметка ||sp:45|текст|| — отдельный спойле�
 test('выдержки и описания для соцсетей не раскрывают спойлеры по главам', () => {
   assert.equal(excerpt('Он станет ||sp:45|Императором||.'), 'Он станет ….');
   assert.equal(excerpt('Он станет ||sp:45|Императором||.', 200, { spoilers: 'keep' }), 'Он станет Императором.');
+});
+
+test('подпись плашки без прогресса читателя — для статических страниц', () => {
+  assert.equal(spoilerLabel(45, BOOK), 'Скрыто до Главы 45');
+  assert.equal(spoilerLabel('2/1', BOOK), 'Скрыто до Главы 1 (Том II)');
+  assert.equal(spoilerLabel('future', BOOK), 'Скрыто: события будущих глав');
+  assert.equal(spoilerLabel('0', BOOK), 'Скрыто до Пролога');
+  assert.equal(spoilerLabel('мусор', BOOK), 'Скрыто');
+  assert.equal(spoilerLabel(45, BOOK), gateState(45, BOOK, {}).label, 'тот же текст, что у плашки в приложении');
 });

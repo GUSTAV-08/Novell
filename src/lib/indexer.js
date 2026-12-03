@@ -12,6 +12,7 @@
 import { parseFrontMatter } from './frontmatter.js';
 import { parseBlocks, escapeHtml } from './markdown.js';
 import { parseChapterHeading, WORDS_PER_MINUTE } from './book.js';
+import { hashText } from './hash.js';
 import { normalizeText } from './search.js';
 import { createLinkResolver } from './links.js';
 import {
@@ -21,7 +22,7 @@ import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
 
-export { WORDS_PER_MINUTE };
+export { WORDS_PER_MINUTE, hashText };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
 export const CHARACTER_KEYS = new Set([
   '$schema', 'id', 'name', 'fullName', 'aliases', 'role', 'tier', 'teaser', 'quote', 'portrait', 'hero', 'images',
@@ -32,24 +33,6 @@ export const CHARACTER_KEYS = new Set([
 export const OG_CARD = { width: 1200, height: 630, root: 'assets/og/' };
 const DESCRIPTION_LENGTH = 200;
 const THEME_COLOR = '#0c1017';
-
-/**
- * Короткий детерминированный хэш текста (8 шестнадцатеричных знаков) для сброса кэша.
- * Без crypto, чтобы Node и браузер давали одинаковый результат.
- */
-export function hashText(text) {
-  const s = String(text);
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return ((h1 ^ h2) >>> 0).toString(16).padStart(8, '0');
-}
 
 const stripComment = ({ $comment, ...rest }) => rest;
 const json = (value) => `${JSON.stringify(value)}\n`;

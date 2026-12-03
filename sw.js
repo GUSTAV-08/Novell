@@ -48,6 +48,8 @@ const SHELL = [
   'src/lib/frontmatter.js',
   'src/lib/gallery.js',
   'src/lib/glossary.js',
+  'src/lib/hash.js',
+  'src/lib/images.js',
   'src/lib/links.js',
   'src/lib/markdown.js',
   'src/lib/news.js',

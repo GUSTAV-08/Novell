@@ -41,3 +41,18 @@ test('неизвестная ссылка — null', () => {
   assert.equal(resolve('Кракен'), null);
   assert.equal(resolve('myths/kraken'), null);
 });
+
+test('адреса ссылок можно строить для статических страниц (toHref)', () => {
+  const sources = {
+    characters: [{ id: 'hero', name: 'Герой' }],
+    articles: [{ id: 'dragon', category: 'myths', title: 'Дракон' }],
+  };
+  const toStatic = createLinkResolver(sources, { toHref: (route) => `../s/${route}.html` });
+  assert.equal(toStatic('Герой'), '../s/characters/hero.html');
+  assert.equal(toStatic('myths/dragon'), '../s/codex/myths/dragon.html');
+  assert.equal(toStatic('Дракон'), '../s/codex/myths/dragon.html');
+  assert.equal(toStatic('Нет такого'), null);
+  const toApp = createLinkResolver(sources);
+  assert.equal(toApp('Герой'), '#/characters/hero');
+  assert.equal(toApp('myths/dragon'), '#/codex/myths/dragon');
+});

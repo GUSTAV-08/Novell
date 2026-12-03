@@ -59,6 +59,15 @@ function lockLabel(ref, book) {
 }
 
 /**
+ * Подпись плашки без учёта прогресса — для страниц, которые видят все (статические страницы s/**):
+ * «Скрыто до Главы 69», «Скрыто: события будущих глав»; непонятная ссылка — просто «Скрыто».
+ */
+export function spoilerLabel(value, book) {
+  const ref = parseChapterRef(value);
+  return ref ? lockLabel(ref, book) : 'Скрыто';
+}
+
+/**
  * Закрыт ли спойлер для этого читателя.
  * @param {unknown} value — ссылка на главу (45, «2/15», «future»)
  * @param {object} book — data/book.json

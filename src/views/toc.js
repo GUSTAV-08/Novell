@@ -6,20 +6,13 @@ import { getJSON } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
 import { store } from '../core/store.js';
-import { formatChapterHeading } from '../lib/book.js';
+import { formatChapterHeading, readingTimeText } from '../lib/book.js';
 import { chapterKey, readingState, continueTarget } from '../lib/reader.js';
 import { normalizeText } from '../lib/search.js';
 import { icons, othala } from '../ui/icons.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
 import { formatPublishDate } from '../lib/news.js';
 import { nextChapterNote } from '../ui/next-chapter.js';
-
-function readingTime(words) {
-  const minutes = Math.round(words / 170);
-  if (minutes < 90) return `${minutes} ${plural(minutes, ['минута', 'минуты', 'минут'])} чтения`;
-  const hours = Math.round(minutes / 60);
-  return `около ${hours} ${plural(hours, ['часа', 'часов', 'часов'])} чтения`;
-}
 
 function continueCard(book, progress) {
   const target = continueTarget(book, progress);
@@ -84,7 +77,7 @@ function volumeSection(volume, progress, currentKey, fresh, book) {
         <div>
           <h2 id="vol-${volume.number}">${volume.title}</h2>
           ${volume.subtitle ? html`<p>${volume.subtitle}</p>` : ''}
-          <p>${status}: ${total} ${plural(total, ['глава', 'главы', 'глав'])}, ${readingTime(volume.words)}.</p>
+          <p>${status}: ${total} ${plural(total, ['глава', 'главы', 'глав'])}, ${readingTimeText(volume.words)}.</p>
           <p>${done ? `Прочитано ${done} из ${total}.` : 'Вы ещё не начинали этот том.'}</p>
           ${nextChapterNote(book, { volume: volume.number, compact: true })}
           <div class="toc-volume-bar" aria-hidden="true"><span style="transform: scaleX(${total ? done / total : 0})"></span></div>

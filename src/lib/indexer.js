@@ -11,7 +11,7 @@
  */
 import { parseFrontMatter } from './frontmatter.js';
 import { parseBlocks, escapeHtml } from './markdown.js';
-import { parseChapterHeading } from './book.js';
+import { parseChapterHeading, WORDS_PER_MINUTE } from './book.js';
 import { normalizeText } from './search.js';
 import { createLinkResolver } from './links.js';
 import {
@@ -21,7 +21,7 @@ import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
 
-export const WORDS_PER_MINUTE = 170;
+export { WORDS_PER_MINUTE };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
 export const CHARACTER_KEYS = new Set([
   '$schema', 'id', 'name', 'fullName', 'aliases', 'role', 'tier', 'teaser', 'quote', 'portrait', 'hero', 'images',
@@ -73,18 +73,56 @@ function listDir(ctx, rel) {
   return { dirs: [...dirs].sort(), files: [...files].sort() };
 }
 
+/** Файл JSON с объектом { … } внутри; иначе — ошибка с именем файла и null. */
 function readJson(ctx, rel) {
   const text = ctx.files.get(rel);
   if (text === undefined) {
     ctx.errors.push(`${rel}: файл не найден`);
     return null;
   }
+  let value;
   try {
-    return JSON.parse(text);
+    value = JSON.parse(text);
   } catch (error) {
     ctx.errors.push(`${rel}: не читается как JSON — ${error.message}`);
     return null;
   }
+  if (!isObject(value)) {
+    ctx.errors.push(`${rel}: внутри должен быть объект в фигурных скобках { … }`);
+    return null;
+  }
+  return value;
+}
+
+/*
+ * Форма JSON. Код сборки и сайта ждёт в этих полях списки и объекты; неверное поле — ошибка
+ * с файлом и полем (публиковать нельзя), а не TypeError, который роняет сборку без объяснений.
+ */
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Список из поля; нет поля (или null) — пустой список; не список — ошибка и пустой список. */
+function expectArray(ctx, value, where, field) {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value)) return value;
+  ctx.errors.push(`${where}: поле ${field} должно быть списком [ … ]`);
+  return [];
+}
+
+/** Объект из поля; нет поля (или null) — пустой объект; не объект — ошибка и пустой объект. */
+function expectObject(ctx, value, where, field) {
+  if (value === undefined || value === null) return {};
+  if (isObject(value)) return value;
+  ctx.errors.push(`${where}: поле ${field} должно быть объектом { … }`);
+  return {};
+}
+
+/** Элементы списка, которые должны быть объектами: остальные — ошибка «элемент N — не объект», и они пропускаются. */
+function objectItems(ctx, list, where, field) {
+  return list.filter((item, i) => {
+    if (isObject(item)) return true;
+    ctx.errors.push(`${where}: в списке ${field} элемент ${i + 1} — не объект { … }`);
+    return false;
+  });
 }
 
 /** Спойлеры ||sp:глава|…|| и поля unlockChapter: ссылка на главу должна читаться (45, «2/15», future). */
@@ -210,17 +248,37 @@ function buildBook(ctx) {
 /* Персонажи                                                            */
 /* ------------------------------------------------------------------ */
 
+// Форма анкеты (content/characters/_schema.json): списки, списки объектов и объекты
+const CHARACTER_LISTS = ['aliases', 'images', 'weapons', 'skills', 'traits', 'secrets', 'relations', 'timeline', 'trivia', 'sheets'];
+const CHARACTER_OBJECT_LISTS = new Set(['weapons', 'skills', 'relations', 'sheets']);
+const CHARACTER_OBJECTS = ['stats', 'appearance', 'combat', 'power'];
+
+/** Анкета в той форме, которую ждут сборка и сайт: неверные поля — ошибки, а в сборку идут исправленными. */
+function characterShape(ctx, data, rel) {
+  const out = { ...data };
+  for (const field of CHARACTER_LISTS) {
+    if (!(field in out)) continue;
+    const list = expectArray(ctx, out[field], rel, field);
+    out[field] = CHARACTER_OBJECT_LISTS.has(field) ? objectItems(ctx, list, rel, field) : list;
+  }
+  for (const field of CHARACTER_OBJECTS) {
+    if (field in out) out[field] = expectObject(ctx, out[field], rel, field);
+  }
+  return out;
+}
+
 function buildCharacters(ctx) {
   const list = [];
   const files = listDir(ctx, 'content/characters').files.filter((name) => name.endsWith('.json') && !name.startsWith('_'));
   for (const file of files) {
     const rel = `content/characters/${file}`;
-    const data = readJson(ctx, rel);
-    if (!data) continue;
-    if (!data.id || !data.name) {
-      ctx.errors.push(`${rel}: обязательны поля id и name`);
+    const raw = readJson(ctx, rel);
+    if (!raw) continue;
+    if (typeof raw.id !== 'string' || !raw.id || typeof raw.name !== 'string' || !raw.name) {
+      ctx.errors.push(`${rel}: обязательны поля id и name (текстом в кавычках)`);
       continue;
     }
+    const data = characterShape(ctx, raw, rel);
     if (`${data.id}.json` !== file) ctx.errors.push(`${rel}: id «${data.id}» должен совпадать с именем файла`);
     for (const key of Object.keys(data)) {
       if (!CHARACTER_KEYS.has(key)) ctx.warnings.push(`${rel}: неизвестное поле «${key}» (опечатка?) — на сайте не покажется`);
@@ -234,7 +292,7 @@ function buildCharacters(ctx) {
     checkImage(ctx, data.hero, rel);
     (data.images ?? []).forEach((id) => checkImage(ctx, id, rel));
     (data.sheets ?? []).forEach((sheet) => checkImage(ctx, sheet.image, rel));
-    list.push({ ...data, _file: rel, _hash: hashText(JSON.stringify(data)) });
+    list.push({ ...data, _file: rel, _hash: hashText(JSON.stringify(raw)) });
   }
 
   const { characters, errors } = linkCharacters(list);
@@ -266,8 +324,9 @@ function buildCharacters(ctx) {
 /* ------------------------------------------------------------------ */
 
 function buildCodex(ctx, book) {
-  const config = readJson(ctx, 'content/codex/categories.json');
-  const categories = (config?.categories ?? []).map((c) => ({ ...c }));
+  const CATEGORIES = 'content/codex/categories.json';
+  const config = readJson(ctx, CATEGORIES);
+  const categories = objectItems(ctx, expectArray(ctx, config?.categories, CATEGORIES, 'categories'), CATEGORIES, 'categories').map((c) => ({ ...c }));
   const known = new Set(categories.map((c) => c.id));
   const articles = [];
   const bodies = new Map();
@@ -347,11 +406,12 @@ function findChapter(book, volume, chapter) {
 }
 
 function buildGallery(ctx, book) {
-  const data = readJson(ctx, 'content/gallery/gallery.json');
+  const GALLERY = 'content/gallery/gallery.json';
+  const data = readJson(ctx, GALLERY);
   const items = [];
   const ids = new Set();
   let planned = 0;
-  for (const item of data?.items ?? []) {
+  for (const item of objectItems(ctx, expectArray(ctx, data?.items, GALLERY, 'items'), GALLERY, 'items')) {
     const where = `content/gallery/gallery.json → «${item.id}»`;
     if (!item.id) ctx.errors.push('content/gallery/gallery.json: у элемента нет id');
     if (ids.has(item.id)) ctx.errors.push(`${where}: повторяющийся id`);
@@ -377,8 +437,10 @@ function buildGallery(ctx, book) {
 }
 
 function buildMap(ctx) {
-  const data = readJson(ctx, 'content/map/map.json');
-  if (!data) return { layers: [] };
+  const MAP = 'content/map/map.json';
+  const raw = readJson(ctx, MAP);
+  if (!raw) return { layers: [] };
+  const data = 'layers' in raw ? { ...raw, layers: objectItems(ctx, expectArray(ctx, raw.layers, MAP, 'layers'), MAP, 'layers') } : raw;
   const ids = new Set();
   for (const layer of data.layers ?? []) {
     const where = `content/map/map.json → слой «${layer.id}»`;
@@ -437,6 +499,9 @@ function validateLinksAndFigures(ctx, { book, codex, codexBodies, characters, ga
 /* Поиск                                                                */
 /* ------------------------------------------------------------------ */
 
+/** Простой текст без разметки и без спойлеров (скрытое не должно находиться поиском). */
+const plain = (text) => (typeof text === 'string' ? excerpt(text, Number.MAX_SAFE_INTEGER, { spoilers: 'hide' }) : '');
+
 function buildSearch({ book, codex, codexBodies, characters }) {
   const docs = [];
   for (const c of characters) {
@@ -446,7 +511,8 @@ function buildSearch({ book, codex, codexBodies, characters }) {
       title: c.name,
       sub: c.role ?? '',
       href: `#/characters/${c.id}`,
-      text: normalizeText([c.fullName, ...(c.aliases ?? []), c.role, c.teaser, c.summary, c.stats?.race, c.stats?.faction].filter(Boolean).join(' ')),
+      // Тизер и описание могут содержать спойлеры — в поиск идёт текст без них
+      text: normalizeText([c.fullName, ...(c.aliases ?? []), c.role, plain(c.teaser), plain(c.summary), c.stats?.race, c.stats?.faction].filter(Boolean).join(' ')),
     });
   }
   const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
@@ -459,7 +525,7 @@ function buildSearch({ book, codex, codexBodies, characters }) {
       title: a.title,
       sub: a.region ? `${categoryTitle.get(a.category)}: ${a.region}` : categoryTitle.get(a.category),
       href: `#/codex/${a.category}/${a.id}`,
-      text: normalizeText([...(a.aliases ?? []), ...(a.tags ?? []), excerpt(body, Number.MAX_SAFE_INTEGER, { spoilers: 'keep' })].join(' ')),
+      text: normalizeText([...(a.aliases ?? []), ...(a.tags ?? []), plain(body)].join(' ')),
     });
   }
   for (const v of book.volumes) {

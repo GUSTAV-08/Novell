@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChapterHeading, formatChapterHeading, chapterBlocks } from '../src/lib/book.js';
+import { parseChapterHeading, formatChapterHeading, chapterBlocks, readingTimeText } from '../src/lib/book.js';
 
 test('обычный заголовок главы', () => {
   assert.deepEqual(parseChapterHeading('Глава 1. Последний кадр'), {
@@ -72,4 +72,14 @@ test('текст главы для читалки и книг — без шап�
 test('текст главы без шапки разбирается как есть: «---» посреди главы — разрыв сцены', () => {
   const blocks = chapterBlocks('# Глава 2. След\n\nРаз.\n\n---\n\nДва.\n');
   assert.deepEqual(blocks.map((b) => b.type), ['heading', 'paragraph', 'break', 'paragraph']);
+});
+
+test('время чтения: не меньше минуты, часы — без «около»', () => {
+  assert.equal(readingTimeText(20), '1 минута чтения');
+  assert.equal(readingTimeText(170 * 2), '2 минуты чтения');
+  assert.equal(readingTimeText(170 * 5), '5 минут чтения');
+  assert.equal(readingTimeText(170 * 89), '89 минут чтения');
+  assert.equal(readingTimeText(170 * 120), '2 часа чтения');
+  assert.equal(readingTimeText(170 * 60 * 6), '6 часов чтения');
+  assert.equal(readingTimeText(0), '0 минут чтения');
 });

@@ -101,3 +101,76 @@ test('EPUB: mimetype первым, OPF, оглавление, главы XHTML',
   assert.match(chapter, /<hr class="break"\/>/);
   assert.ok(byName['OEBPS/images/img-art.jpg']);
 });
+
+test('том собирается в Node из data/ и content/: EPUB с mimetype первым, FB2 с главами', async () => {
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const ROOT = new URL('..', import.meta.url).pathname;
+  const { epub, fb2, name } = await buildVolumeFiles({ root: ROOT, volume: 1 });
+  const files = readZip(epub);
+  assert.equal(files[0].name, 'mimetype');
+  assert.equal(text(files[0].data), 'application/epub+zip');
+  assert.ok(files.some((f) => f.name.endsWith('cover.jpg')), 'обложка тома');
+  assert.ok(files.some((f) => /img-.*\.jpg$/.test(f.name)), 'иллюстрации из глав');
+  assert.ok(fb2.startsWith('<?xml'));
+  assert.ok(fb2.includes('<FictionBook'));
+  // обязательные элементы FictionBook 2.0: без них часть читалок не открывает файл
+  const description = fb2.slice(fb2.indexOf('<description>'), fb2.indexOf('</description>'));
+  for (const tag of ['<title-info>', '<genre>', '<author>', '<book-title>', '<lang>', '<document-info>', '<date', '<id>', '<version>']) {
+    assert.ok(description.includes(tag), `FB2: ${tag}`);
+  }
+  const book = JSON.parse(await (await import('node:fs')).promises.readFile(`${ROOT}data/book.json`, 'utf8'));
+  const chapters = book.volumes.find((v) => v.number === 1).chapters.length;
+  assert.ok((fb2.match(/<section>/g) ?? []).length >= chapters, 'все главы тома');
+  assert.equal(name, 'khroniki-freydra-tom-1', 'имя как при скачивании с сайта');
+});
+
+test('проверка XML на корректность сама ловит типичные поломки', async () => {
+  const { xmlProblems } = await import('./helpers/xml.mjs');
+  assert.deepEqual(xmlProblems('<?xml version="1.0"?>\n<a x="1"><b/>Текст &amp; &#171;<!-- c --></a>'), []);
+  assert.ok(xmlProblems('<a><b></a></b>').length, 'перепутанный порядок');
+  assert.ok(xmlProblems('<a>Том & глава</a>').length, 'голый &');
+  assert.ok(xmlProblems('<a>1 < 2</a>').length, 'голый <');
+  assert.ok(xmlProblems('<a title="Огонь & лёд"/>').length, '& в атрибуте');
+  assert.ok(xmlProblems('<a>').length, 'не закрыт');
+  assert.ok(xmlProblems('<a/><b/>').length, 'два корня');
+});
+
+test('книги тома — корректный XML: каждый документ EPUB и весь FB2', async () => {
+  const { xmlProblems } = await import('./helpers/xml.mjs');
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const { epub, fb2 } = await buildVolumeFiles({ root: new URL('..', import.meta.url).pathname, volume: 1 });
+  const documents = readZip(epub).filter((f) => /\.(xhtml|opf|ncx|xml)$/.test(f.name));
+  assert.ok(documents.length > 10);
+  for (const doc of documents) assert.deepEqual(xmlProblems(text(doc.data)), [], doc.name);
+  assert.deepEqual(xmlProblems(fb2), [], 'FB2');
+});
+
+test('глава с шапкой (дата выхода из админки) попадает в EPUB и FB2 без шапки', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { buildVolumeFiles } = await import('../tools/ebook.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'freydr-ebook-'));
+  const write = (rel, data) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  write('data/site.json', { title: 'Хроники Фрейдра', author: 'Автор', url: 'https://example.org/' });
+  write('data/gallery.json', { items: [] });
+  write('data/images.json', { images: {} });
+  write('data/book.json', { volumes: [{ number: 2, title: 'Том II', chapters: [
+    { id: 1, label: 'Глава 1', title: 'Новый лёд', file: 'content/book/vol-2/001-novyj-lyod.md' },
+  ] }] });
+  write('content/book/vol-2/001-novyj-lyod.md', '---\npublishedAt: "2026-12-02T18:00+05:00"\n---\n# Глава 1. Новый лёд\n\nЛёд треснул.\n');
+  try {
+    const { epub, fb2 } = await buildVolumeFiles({ root, volume: 2 });
+    const chapter = readZip(epub).find((f) => /chapter.*\.xhtml$/.test(f.name));
+    assert.ok(chapter, 'глава в EPUB');
+    assert.match(text(chapter.data), /Лёд треснул/);
+    assert.doesNotMatch(text(chapter.data), /publishedAt|2026-12-02/);
+    assert.match(fb2, /Лёд треснул/);
+    assert.doesNotMatch(fb2, /publishedAt|2026-12-02T18/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

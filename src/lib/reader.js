@@ -1,6 +1,7 @@
 /**
  * Чистая логика читалки (покрыта тестами в tests/reader.test.mjs).
  */
+import { formatChapterHeading } from './book.js';
 
 export const chapterKey = (volume, chapter) => `${volume}/${chapter}`;
 
@@ -19,6 +20,12 @@ export function locateChapter(book, volumeNumber, chapterId) {
     prev: flat[index - 1] ?? null,
     next: flat[index + 1] ?? null,
   };
+}
+
+/** Подпись соседней главы для «Предыдущая / Следующая»: глава из другого тома — с названием тома. */
+export function neighbourTitle(at, target) {
+  const heading = formatChapterHeading(target.chapter);
+  return target.volume.number === at.volume.number ? heading : `${target.volume.title} · ${heading}`;
 }
 
 /** Состояние главы по сохранённому прогрессу: новая, начата (с процентом) или прочитана. */

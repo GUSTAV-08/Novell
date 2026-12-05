@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChapterHeading, formatChapterHeading } from '../src/lib/book.js';
+import { parseChapterHeading, formatChapterHeading, chapterBlocks } from '../src/lib/book.js';
 
 test('обычный заголовок главы', () => {
   assert.deepEqual(parseChapterHeading('Глава 1. Последний кадр'), {
@@ -59,4 +59,17 @@ test('произвольный заголовок становится назв�
 test('formatChapterHeading собирает «метка. название»', () => {
   assert.equal(formatChapterHeading({ label: 'Глава 1', title: 'Последний кадр' }), 'Глава 1. Последний кадр');
   assert.equal(formatChapterHeading({ label: '', title: 'Послесловие' }), 'Послесловие');
+});
+
+test('текст главы для читалки и книг — без шапки с датой выхода', () => {
+  const blocks = chapterBlocks('---\npublishedAt: "2026-12-02T18:00+05:00"\ndraft: false\n---\n# Глава 1. Новый лёд\n\nЛёд треснул.\n');
+  assert.deepEqual(blocks[0], { type: 'heading', level: 1, text: 'Глава 1. Новый лёд' });
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[1].type, 'paragraph');
+  assert.ok(!JSON.stringify(blocks).includes('publishedAt'));
+});
+
+test('текст главы без шапки разбирается как есть: «---» посреди главы — разрыв сцены', () => {
+  const blocks = chapterBlocks('# Глава 2. След\n\nРаз.\n\n---\n\nДва.\n');
+  assert.deepEqual(blocks.map((b) => b.type), ['heading', 'paragraph', 'break', 'paragraph']);
 });

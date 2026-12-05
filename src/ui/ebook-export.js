@@ -5,7 +5,7 @@
  */
 import { getJSON, getText } from '../core/data.js';
 import { loadImageManifest, imageInfo, IMAGE_ROOT } from '../core/images.js';
-import { parseBlocks } from '../lib/markdown.js';
+import { chapterBlocks } from '../lib/book.js';
 import { buildEpub, buildFb2 } from '../lib/ebook.js';
 import { createZip } from '../lib/zip.js';
 import { slugify } from '../lib/slug.js';
@@ -67,7 +67,7 @@ export async function buildVolumeFile(volume, format, { onProgress } = {}) {
     onProgress?.(`Главы: ${done} из ${chapters.length}`);
     return text;
   });
-  const parsed = chapters.map((chapter, i) => ({ id: chapter.id, label: chapter.label, title: chapter.title, blocks: parseBlocks(texts[i]) }));
+  const parsed = chapters.map((chapter, i) => ({ id: chapter.id, label: chapter.label, title: chapter.title, blocks: chapterBlocks(texts[i]) }));
 
   // Иллюстрации из текста глав: ![[id]] → арт галереи → JPEG
   const byId = new Map(gallery.items.map((item) => [item.id, item]));

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadWorkspace, publish, ValidationError, manifestText } from '../src/admin/workspace.js';
-import { composeChapter, gitBlobSha } from '../src/admin/authoring.js';
+import { loadWorkspace, publish, ValidationError, manifestText, buildWorkspace } from '../src/admin/workspace.js';
+import { composeChapter, gitBlobSha, chapterFileName } from '../src/admin/authoring.js';
+import { committedNow } from '../tools/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const encoder = new TextEncoder();
@@ -63,17 +64,24 @@ const memoryCache = () => {
   return { get: async (sha) => map.get(sha), put: async (sha, text) => { map.set(sha, text); } };
 };
 
-const CHAPTER = 'content/book/vol-1/073-novaya-glava.md';
+// Номер новой главы — следующий за последним файлом Тома I (включая запланированные):
+// тест не сталкивается с настоящими главами, сколько бы их ни вышло
+const NEXT = Math.max(...fs.readdirSync(path.join(ROOT, 'content/book/vol-1')).map((name) => Number.parseInt(name, 10)).filter(Number.isFinite)) + 1;
+const CHAPTER = `content/book/vol-1/${chapterFileName(NEXT, 'Новая глава')}`;
+const PREVIEW = `s/read/1/${NEXT}.html`;
 const addChapter = ({ files }) => {
-  files.set(CHAPTER, composeChapter({ kind: 'chapter', number: 73, title: 'Новая глава', text: 'Снег падал на крыши лагеря.' }));
+  files.set(CHAPTER, composeChapter({ kind: 'chapter', number: NEXT, title: 'Новая глава', text: 'Снег падал на крыши лагеря.' }));
 };
+
+// «Сейчас», при котором собраны данные в репозитории: тест не зависит от того, когда его запускают
+const NOW = committedNow(fs.readFileSync(path.join(ROOT, 'data/book.json'), 'utf8'));
 
 test('пересборка в «браузере» совпадает с npm run build: без правок коммит не нужен', async () => {
   const repo = await fakeRepo();
   const ws = await loadWorkspace(repo, { cache: memoryCache() });
   assert.ok(ws.files.has('content/book/vol-1/001-posledniy-kadr.md'));
   assert.ok(!ws.files.has('data/book.json'), 'сгенерированные файлы не загружаются');
-  const result = await publish(ws, repo, { message: 'ничего', apply: () => {} });
+  const result = await publish(ws, repo, { message: 'ничего', apply: () => {} }, { now: NOW });
   assert.equal(result.unchanged, true);
   assert.equal(repo.commits.length, 0);
 });
@@ -81,10 +89,10 @@ test('пересборка в «браузере» совпадает с npm run
 test('новая глава: один коммит с файлом главы, индексами, превью и sitemap', async () => {
   const repo = await fakeRepo();
   const ws = await loadWorkspace(repo, { cache: memoryCache() });
-  const result = await publish(ws, repo, { message: 'Глава 73', apply: addChapter });
+  const result = await publish(ws, repo, { message: `Глава ${NEXT}`, apply: addChapter });
   assert.equal(repo.commits.length, 1);
   const paths = result.paths.sort();
-  for (const expected of [CHAPTER, 'data/book.json', 'data/build.json', 'data/search.json', 's/read/1/73.html', 'sitemap.xml']) {
+  for (const expected of [CHAPTER, 'data/book.json', 'data/build.json', 'data/search.json', PREVIEW, 'sitemap.xml']) {
     assert.ok(paths.includes(expected), `в коммите есть ${expected}`);
   }
   assert.ok(!paths.includes('data/characters.json'), 'неизменённые индексы не трогаются');
@@ -112,7 +120,7 @@ test('если ветка ушла вперёд, публикация повто
   const edited = repo.read(wolf).replace('Огромный хищный волк', 'Громадный хищный волк');
   await repo.commit({ base: await repo.head(), entries: [{ path: wolf, content: edited }], message: 'другое устройство' });
   const statuses = [];
-  await publish(ws, repo, { message: 'Глава 73', apply: addChapter }, { onStatus: (s) => statuses.push(s) });
+  await publish(ws, repo, { message: `Глава ${NEXT}`, apply: addChapter }, { onStatus: (s) => statuses.push(s) });
   assert.equal(repo.commits.length, 2);
   assert.equal(repo.read(wolf), edited, 'чужая правка сохранилась');
   assert.ok(repo.read(CHAPTER));
@@ -155,4 +163,25 @@ test('повторный вход берёт неизменённые файлы
   const first = repo.blobRequests;
   await loadWorkspace(repo, { cache });
   assert.equal(repo.blobRequests, first);
+});
+
+test('глава по расписанию: файл в коммите, а в оглавлении — только время следующей главы', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  // «сейчас» — за минуту до выхода, в далёком будущем: настоящие главы автора к этому времени
+  // уже вышли, так что ближайшая запланированная — наша, что бы ни лежало в репозитории
+  const now = Date.UTC(2099, 11, 11, 13, 6);
+  const id = String(NEXT);
+  const result = await publish(ws, repo, {
+    message: `Глава ${NEXT} по расписанию`,
+    apply: ({ files }) => files.set(CHAPTER, composeChapter({ kind: 'chapter', number: NEXT, title: 'Новая глава', publishedAt: '2099-12-11T18:07+05:00', text: 'Снег.' })),
+  }, { now });
+  assert.ok(result.paths.includes(CHAPTER));
+  assert.ok(!result.paths.includes(PREVIEW), 'превью появится в момент выхода');
+  const book = JSON.parse(repo.read('data/book.json'));
+  assert.ok(!book.volumes[0].chapters.some((c) => c.id === id));
+  assert.deepEqual(book.next, { volume: 1, id, label: `Глава ${NEXT}`, at: '2099-12-11T13:07:00.000Z' });
+  // админка показывает её в списке с пометкой
+  const lists = buildWorkspace(ws, { drafts: true, now });
+  assert.equal(lists.outputs['book.json'].volumes[0].chapters.find((c) => c.id === id).scheduled, true);
 });

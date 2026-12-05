@@ -143,3 +143,101 @@ test('в head главной — ссылка на RSS-ленту', () => {
   const r = buildIndexes(fixture(), { imageManifest: IMAGES, indexHtml: '<head>\n<!-- og:start --><!-- og:end -->\n</head>' });
   assert.match(r.files['index.html'], /<link rel="alternate" type="application\/rss\+xml" title="Хроники Фрейдра — новые главы" href="https:\/\/example\.github\.io\/Novell\/feed\.xml">/);
 });
+
+/* ---------------- Расписание ---------------- */
+
+const SCHEDULED = '---\npublishedAt: "2026-12-11T18:00+05:00"\n---\n# Глава 2. Тайна\n\nСекретный текст главы.\n';
+
+test('запланированная глава скрыта до времени выхода везде', () => {
+  const files = fixture({ 'content/book/vol-1/002-skoro.md': SCHEDULED });
+  const before = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 11, 12) });
+  assert.deepEqual(before.errors, []);
+  const book = before.outputs['book.json'];
+  assert.deepEqual(book.volumes[0].chapters.map((c) => c.id), ['0', '1']);
+  assert.deepEqual(book.next, { volume: 1, id: '2', label: 'Глава 2', at: '2026-12-11T13:00:00.000Z' });
+  assert.ok(!JSON.stringify(book).includes('Тайна'), 'название до выхода не раскрывается');
+  assert.equal(before.counts.scheduled, 1);
+  assert.equal(before.counts.chapters, 2);
+  assert.equal(before.files['s/read/1/2.html'], undefined);
+  assert.ok(!before.files['feed.xml'].includes('Тайна'));
+  assert.ok(!before.files['sitemap.xml'].includes('read/1/2'));
+  assert.ok(!JSON.stringify(before.outputs['search.json']).includes('Тайна'));
+
+  const after = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 11, 13) });
+  assert.equal(after.outputs['book.json'].volumes[0].chapters.length, 3);
+  assert.equal(after.outputs['book.json'].next, undefined);
+  assert.equal(after.counts.scheduled, 0);
+  assert.ok(after.files['s/read/1/2.html']);
+  assert.ok(after.files['feed.xml'].includes('<pubDate>Fri, 11 Dec 2026 13:00:00 GMT</pubDate>'), 'RSS — точное время выхода');
+  assert.notEqual(after.outputs['build.json'].version, before.outputs['build.json'].version);
+});
+
+test('предпросмотр с черновиками показывает запланированную главу с пометкой', () => {
+  const files = fixture({ 'content/book/vol-1/002-skoro.md': SCHEDULED });
+  const preview = buildIndexes(files, { imageManifest: IMAGES, drafts: true, now: Date.UTC(2026, 11, 11, 12) });
+  const chapter = preview.outputs['book.json'].volumes[0].chapters.find((c) => c.id === '2');
+  assert.equal(chapter.scheduled, true);
+  assert.equal(chapter.publishedAt, '2026-12-11T18:00+05:00');
+  assert.equal(preview.outputs['book.json'].next.id, '2');
+  assert.ok(!preview.files['feed.xml'].includes('Тайна'), 'в RSS — только вышедшие главы');
+});
+
+test('ближайшая из нескольких запланированных; черновик с датой — не расписание', () => {
+  const files = fixture({
+    'content/book/vol-1/002-a.md': '---\npublishedAt: "2026-12-20T18:00+05:00"\n---\n# Глава 2. Позже\n\nТекст.\n',
+    'content/book/vol-1/003-b.md': '---\npublishedAt: "2026-12-12T18:00+05:00"\n---\n# Глава 3. Раньше\n\nТекст.\n',
+    'content/book/vol-1/004-c.md': '---\npublishedAt: "2026-12-11T18:00+05:00"\ndraft: true\n---\n# Глава 4. Черновик\n\nТекст.\n',
+  });
+  const r = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 10) });
+  assert.equal(r.outputs['book.json'].next.id, '3');
+  assert.equal(r.counts.scheduled, 2);
+});
+
+test('дата без времени в будущем — глава видна (подпись, не расписание)', () => {
+  const files = fixture({ 'content/book/vol-1/002-data.md': '---\npublishedAt: 2099-01-01\n---\n# Глава 2. Дата\n\nТекст.\n' });
+  const r = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 10) });
+  assert.equal(r.outputs['book.json'].volumes[0].chapters.length, 3);
+  assert.equal(r.outputs['book.json'].next, undefined);
+});
+
+test('повтор номера с запланированной главой — ошибка сразу, а не в момент выхода', () => {
+  const files = fixture({ 'content/book/vol-1/001-dubl.md': '---\npublishedAt: "2026-12-11T18:00+05:00"\n---\n# Глава 1. Дубль\n\nТекст.\n' });
+  const r = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 10) });
+  assert.ok(r.errors.some((e) => e.includes('два файла с номером главы 1')));
+});
+
+test('старое имя поля published тоже понимает расписание', () => {
+  const files = fixture({ 'content/book/vol-1/002-skoro.md': '---\npublished: "2026-12-11T18:00+05:00"\n---\n# Глава 2. Тайна\n\nТекст.\n' });
+  const r = buildIndexes(files, { imageManifest: IMAGES, now: Date.UTC(2026, 11, 11, 12) });
+  assert.equal(r.outputs['book.json'].next?.id, '2');
+});
+
+test('арт ждёт обработки на сервере (оригинал в art/, в манифесте нет) — понятное предупреждение, не ошибка', () => {
+  const items = [
+    { id: 'art', title: 'Арт', kind: 'scene', image: 'scenes/art' },
+    { id: 'snow', title: 'Снег', kind: 'scene', image: 'scenes/snow' },
+    { id: 'frost', title: 'Иней', kind: 'scene', image: 'scenes/frost' },
+    { id: 'lost', title: 'Пропажа', kind: 'scene', image: 'scenes/lost' },
+  ];
+  const originals = new Set(['art/scenes/snow.jpg', 'art/scenes/frost.PNG']);
+  const r = buildIndexes(fixture({ 'content/gallery/gallery.json': JSON.stringify({ items }) }), { imageManifest: IMAGES, exists: (p) => originals.has(p) });
+  assert.deepEqual(r.errors, []);
+  for (const id of ['scenes/snow', 'scenes/frost']) {
+    const warning = r.warnings.find((w) => w.includes(`«${id}»`));
+    assert.match(warning, /ещё не обработано — лёгкие версии сделает автосборка на GitHub/, id);
+  }
+  assert.match(r.warnings.find((w) => w.includes('«scenes/lost»')), /не найдено \(нет в art\//);
+  assert.deepEqual(r.outputs['gallery.json'].items.map((i) => i.id), ['art', 'snow', 'frost', 'lost']);
+});
+
+test('неверный код GoatCounter в site.json — предупреждение; пустой — статистика просто выключена', () => {
+  const withCode = (goatcounter) => buildIndexes(fixture({ 'content/site.json': JSON.stringify({ ...SITE, analytics: { goatcounter } }) }), { imageManifest: IMAGES });
+  const bad = withCode('https://My Site');
+  assert.deepEqual(bad.errors, []);
+  assert.ok(bad.warnings.some((w) => w.includes('analytics.goatcounter') && w.includes('«https://My Site»')));
+  for (const ok of ['', 'freydr']) {
+    const r = withCode(ok);
+    assert.ok(!r.warnings.some((w) => w.includes('analytics')), ok);
+    assert.deepEqual(r.outputs['site.json'].analytics, { goatcounter: ok });
+  }
+});

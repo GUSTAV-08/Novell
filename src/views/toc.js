@@ -1,6 +1,7 @@
 /**
  * Оглавление: тома, главы, прочитанное и место, где читатель остановился.
  */
+import { trackEvent } from '../core/analytics.js';
 import { getJSON } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
@@ -11,6 +12,7 @@ import { normalizeText } from '../lib/search.js';
 import { icons, othala } from '../ui/icons.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
 import { formatPublishDate } from '../lib/news.js';
+import { nextChapterNote } from '../ui/next-chapter.js';
 
 function readingTime(words) {
   const minutes = Math.round(words / 170);
@@ -54,8 +56,25 @@ function chapterRow(volume, chapter, progress, currentKey, fresh) {
     </li>`;
 }
 
-function volumeSection(volume, progress, currentKey, fresh) {
+/** Том без опубликованных глав (анонс или все главы по расписанию): «Скоро», без скачивания и прогресса. */
+function upcomingVolume(volume, book) {
+  return html`
+    <section class="toc-volume is-upcoming" aria-labelledby="vol-${volume.number}">
+      <div class="toc-volume-head">
+        ${volume.cover ? html`<span class="toc-cover">${raw(imageTag(volume.cover, { alt: '', sizes: '6.5rem' }))}</span>` : html`<span></span>`}
+        <div>
+          <h2 id="vol-${volume.number}">${volume.title}</h2>
+          ${volume.subtitle ? html`<p>${volume.subtitle}</p>` : ''}
+          <p>Скоро.</p>
+          ${nextChapterNote(book, { volume: volume.number, compact: true })}
+        </div>
+      </div>
+    </section>`;
+}
+
+function volumeSection(volume, progress, currentKey, fresh, book) {
   const total = volume.chapters.length;
+  if (!total) return upcomingVolume(volume, book);
   const done = volume.chapters.filter((c) => progress.chapters?.[chapterKey(volume.number, c.id)]?.done).length;
   const status = volume.status === 'complete' ? 'Завершён' : 'Выходит';
   return html`
@@ -67,6 +86,7 @@ function volumeSection(volume, progress, currentKey, fresh) {
           ${volume.subtitle ? html`<p>${volume.subtitle}</p>` : ''}
           <p>${status}: ${total} ${plural(total, ['глава', 'главы', 'глав'])}, ${readingTime(volume.words)}.</p>
           <p>${done ? `Прочитано ${done} из ${total}.` : 'Вы ещё не начинали этот том.'}</p>
+          ${nextChapterNote(book, { volume: volume.number, compact: true })}
           <div class="toc-volume-bar" aria-hidden="true"><span style="transform: scaleX(${total ? done / total : 0})"></span></div>
           <div class="toc-download">
             <button class="btn btn-small" type="button" data-ebook="fb2" data-volume="${volume.number}">${raw(icons.download)}Скачать ${volume.title} (.fb2)</button>
@@ -105,7 +125,7 @@ export async function mount(root) {
         <label class="visually-hidden" for="toc-filter">Найти главу</label>
         <input id="toc-filter" type="search" placeholder="Найти главу по номеру или названию" autocomplete="off">
       </div>
-      ${book.volumes.map((volume) => volumeSection(volume, progress, currentKey, fresh))}
+      ${book.volumes.map((volume) => volumeSection(volume, progress, currentKey, fresh, book))}
       <p class="toc-empty" hidden>Таких глав нет. Попробуйте номер или другое слово из названия.</p>
     </div>`);
 
@@ -122,6 +142,7 @@ export async function mount(root) {
       const { buildVolumeFile, saveFile } = await import('../ui/ebook-export.js');
       const { blob, name, missingImages } = await buildVolumeFile(volume, button.dataset.ebook, { onProgress: (text) => { status.textContent = text; } });
       saveFile(blob, name);
+      trackEvent(`download-${button.dataset.ebook}-vol-${volume.number}`, `Скачан ${volume.title} (.${button.dataset.ebook})`);
       status.textContent = `Готово: файл ${name}, ${(blob.size / 1048576).toLocaleString('ru', { maximumFractionDigits: 1 })} МБ.${missingImages ? ' Часть иллюстраций без сети не загрузилась — книга собрана без них.' : ''}`;
     } catch (error) {
       console.error(error);

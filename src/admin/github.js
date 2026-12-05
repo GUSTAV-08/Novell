@@ -84,11 +84,11 @@ export function createClient({ token, owner, repo, branch = 'main', fetchImpl = 
     },
     repository: () => call('GET', repoPath),
 
-    /** Последний коммит ветки и его дерево. */
+    /** Последний коммит ветки, его дерево и время (time — когда коммит попал в ветку, ISO). */
     async head() {
       const ref = await call('GET', `${repoPath}/git/ref/heads/${encodeURIComponent(branch)}`);
       const commit = await call('GET', `${repoPath}/git/commits/${ref.object.sha}`);
-      return { commit: commit.sha, tree: commit.tree.sha };
+      return { commit: commit.sha, tree: commit.tree.sha, time: commit.committer?.date ?? commit.author?.date ?? null };
     },
 
     /** Все файлы репозитория: путь → { sha, size }. */

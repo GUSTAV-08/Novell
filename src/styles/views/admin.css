@@ -228,6 +228,17 @@
   border-radius: var(--radius-round);
 }
 
+/* Глава по расписанию: спокойнее, чем «черновик» */
+.adm-badge-scheduled {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* Когда глава появится у читателей — под датой и временем */
+.adm-schedule {
+  color: var(--text);
+}
+
 .adm-empty {
   color: var(--text-muted);
 }
@@ -802,13 +813,41 @@
   gap: var(--space-2);
 }
 
-.adm-comments {
+.adm-deploy,
+.adm-comments,
+.adm-stats {
   display: grid;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
 
-.adm-comments h2 {
+.adm-deploy h2,
+.adm-comments h2,
+.adm-stats h2 {
   margin: 0;
   font-size: var(--fs-h3);
+}
+
+.adm-stats p,
+.adm-deploy p {
+  margin: 0;
+}
+
+.adm-deploy [data-kind="branch"],
+.adm-deploy [data-kind="behind"] {
+  color: #e0c58f;
+}
+
+/* «Не учитывать мои визиты»: флажок у первой строки, пояснение — мельче, под текстом */
+.adm-stats-skip {
+  align-items: flex-start;
+}
+
+.adm-stats-skip input {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.adm-stats-skip .adm-hint {
+  display: block;
 }

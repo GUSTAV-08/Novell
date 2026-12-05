@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseFrontMatter, stringifyFrontMatter } from '../src/lib/frontmatter.js';
 import {
   chapterHeading, composeChapter, parseChapterFile, chapterFileName, composeArticle, parseArticleFile,
-  cleanObject, uniqueId, gitBlobSha, nextChapterNumber,
+  cleanObject, uniqueId, gitBlobSha, nextChapterNumber, toPublishedAt, splitPublishedAt,
 } from '../src/admin/authoring.js';
 
 /* ---------- front matter ---------- */
@@ -131,6 +131,40 @@ test('файлы картинки: оригинал, ширины и карто�
   ]);
 });
 
+test('замена арта из Safari: убирается только прежний оригинал с другим расширением, WebP и карточка остаются', async () => {
+  const { deferredRemovals } = await import('../src/admin/imaging.js');
+  const tree = [
+    'art/scenes/x.png', 'art/scenes/x-2.jpg', 'assets/img/scenes/x-400.webp', 'assets/img/scenes/x-1536.webp',
+    'assets/og/scenes/x.jpg', 'content/gallery/gallery.json',
+  ];
+  assert.deepEqual(deferredRemovals('scenes/x', tree, ['art/scenes/x.jpg']), ['art/scenes/x.png']);
+  // Тот же формат: файл перезаписывается, удалять нечего
+  assert.deepEqual(deferredRemovals('scenes/x', ['art/scenes/x.jpg', 'assets/img/scenes/x-400.webp'], new Set(['art/scenes/x.jpg'])), []);
+});
+
+test('арт из Safari: без WebP уходит только оригинал, записи для манифеста нет', async () => {
+  const { prepareArt } = await import('../src/admin/imaging.js');
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]);
+  const result = await prepareArt(new File([jpeg], 'Снег.JPG', { type: 'image/jpeg' }), 'scenes/snow', { webp: false });
+  assert.deepEqual(result, { entry: null, uploads: [{ path: 'art/scenes/snow.jpg', bytes: jpeg }], deferred: true });
+  const webpFile = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38]);
+  assert.equal((await prepareArt(new File([webpFile], 'a.webp', { type: 'image/webp' }), 'scenes/a', { webp: false })).uploads[0].path, 'art/scenes/a.webp');
+  // Не картинка (переименованная страница) — ошибка сразу, а не на сервере
+  await assert.rejects(
+    prepareArt(new File([new TextEncoder().encode('<!DOCTYPE html>')], 'x.png', { type: 'image/png' }), 'scenes/x', { webp: false }),
+    /не похож на картинку/,
+  );
+});
+
+test('адрес новой картинки не совпадает с ещё не обработанной (оригинал уже в art/, в манифесте её нет)', async () => {
+  const { takenImageIds } = await import('../src/admin/imaging.js');
+  const taken = takenImageIds({ images: { 'scenes/a': {} } }, [
+    'art/scenes/b.jpg', 'art/heroes/c.PNG', 'assets/img/scenes/d-400.webp', 'content/gallery/gallery.json',
+  ]);
+  assert.deepEqual([...taken].sort(), ['heroes/c', 'scenes/a', 'scenes/b']);
+  assert.deepEqual([...takenImageIds({}, [])], []);
+});
+
 test('порядок полей анкеты: старые на своих местах, новые — по схеме', async () => {
   const { orderLike } = await import('../src/admin/authoring.js');
   const schema = {
@@ -149,4 +183,26 @@ test('файл главы: дата публикации в шапке', () => {
   assert.equal(text, '---\npublishedAt: 2026-12-03\n---\n# Глава 74. Снег\n\nАбзац.\n');
   assert.equal(parseChapterFile(text).publishedAt, '2026-12-03');
   assert.equal(parseChapterFile('---\npublished: 2026-11-01\n---\n# Глава 1. А\n\nБ\n').publishedAt, '2026-11-01');
+});
+
+/* ---------- расписание: дата и время в форме главы ---------- */
+
+test('дата и время из формы → publishedAt со смещением пояса автора', () => {
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, -300), '2026-12-11T18:00+05:00');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, 0), '2026-12-11T18:00+00:00');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00' }, 210), '2026-12-11T18:00-03:30');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '18:00:00' }, -300), '2026-12-11T18:00+05:00', 'секунды отбрасываются');
+  assert.equal(toPublishedAt({ date: '2026-12-11', time: '' }, -300), '2026-12-11', 'без времени — только дата');
+  assert.equal(toPublishedAt({ date: '', time: '18:00' }, -300), '', 'без даты — пусто');
+});
+
+test('publishedAt → дата и время в поясе автора, через полночь тоже', () => {
+  assert.deepEqual(splitPublishedAt('2026-12-11T18:00+05:00', -300), { date: '2026-12-11', time: '18:00' });
+  assert.deepEqual(splitPublishedAt('2026-12-11T01:30+05:00', 0), { date: '2026-12-10', time: '20:30' }, 'назад через полночь');
+  assert.deepEqual(splitPublishedAt('2026-12-11T22:00-03:30', -300), { date: '2026-12-12', time: '06:30' }, 'вперёд через полночь');
+  assert.deepEqual(splitPublishedAt('2026-12-11T18:30', -300), { date: '2026-12-11', time: '23:30' }, 'старый формат без смещения — UTC');
+  assert.deepEqual(splitPublishedAt('2026-12-11', -300), { date: '2026-12-11', time: '' });
+  assert.deepEqual(splitPublishedAt('', -300), { date: '', time: '' });
+  assert.deepEqual(splitPublishedAt('мусор', -300), { date: '', time: '' });
+  assert.equal(toPublishedAt(splitPublishedAt('2026-12-11T18:00+05:00', -300), -300), '2026-12-11T18:00+05:00', 'туда и обратно');
 });

@@ -12,6 +12,8 @@ import { createClient } from './github.js';
 import { loadWorkspace, buildWorkspace } from './workspace.js';
 import { toJsonFile } from './authoring.js';
 import { runPublish } from './ui.js';
+import { statsCard, mountStatsCard } from './stats.js';
+import { deployCard, mountDeployCard } from './deploy.js';
 import * as chapters from './chapters.js';
 import * as characters from './characters.js';
 import * as codex from './codex.js';
@@ -276,6 +278,7 @@ function renderDashboard(ctx) {
           <span class="adm-tile-count">${{ chapters: counts.chapters, characters: counts.characters, codex: counts.articles, gallery: counts.gallery }[s.id]}</span>
         </a>`)}
     </div>
+    ${deployCard()}
     <section class="adm-card adm-comments" aria-labelledby="adm-comments-title">
       <h2 id="adm-comments-title">Комментарии под главами (Giscus)</h2>
       <p data-discussions>Проверяем, включены ли обсуждения в репозитории…</p>
@@ -292,11 +295,12 @@ function renderDashboard(ctx) {
         <div class="adm-status" role="status" aria-live="polite" hidden></div>
       </form>
     </section>
+    ${statsCard(ctx)}
     <section class="adm-card adm-notes">
       <h2>Как это работает</h2>
       <ul>
         <li>Каждая кнопка «Опубликовать» — один коммит в репозиторий: файл правки, оглавление, поиск и страницы-превью для соцсетей обновляются вместе.</li>
-        <li>Через 1–2 минуты GitHub Pages выкладывает новую версию — читатели увидят её при следующем открытии сайта.</li>
+        <li>Через 1–3 минуты сайт обновляется — читатели увидят новую версию при следующем открытии. Как идёт выкладка — в блоке «Выкладка сайта».</li>
         <li>Текст, который вы печатаете, сохраняется в браузере на случай, если вкладка закроется, — его можно восстановить.</li>
         <li>Всё можно откатить: история правок хранится на GitHub.</li>
       </ul>
@@ -392,7 +396,9 @@ function route(info) {
   const ctx = context();
   if (!section) {
     renderDashboard(ctx);
+    mountDeployCard(ctx);
     mountCommentsCard(ctx);
+    mountStatsCard(ctx);
     return;
   }
   try {

@@ -11,6 +11,7 @@ import { formatChapterHeading } from '../lib/book.js';
 import { continueTarget, chapterKey } from '../lib/reader.js';
 import { parsePublishDate, formatPublishDate } from '../lib/news.js';
 import { newChapterKeys, NEW_BADGE } from '../ui/news.js';
+import { nextChapterNote } from '../ui/next-chapter.js';
 
 const LATEST_COUNT = 7;
 
@@ -48,11 +49,30 @@ function continueAction(book) {
     </a>`;
 }
 
-function cover(site, book) {
-  const volume = book.volumes.at(-1);
+/** Последний том, в котором уже есть главы: анонсированный пустой том не ломает главную. */
+function currentVolume(book) {
+  return [...book.volumes].reverse().find((v) => v.chapters.length) ?? book.volumes.at(-1);
+}
+
+/** В книге уже больше одного тома с главами — тогда номера глав без тома неоднозначны. */
+const severalVolumes = (book) => book.volumes.filter((v) => v.chapters.length).length > 1;
+
+/**
+ * Строка под обложкой. Один том — «Том I выходит прямо сейчас: 73 главы, около 6 часов чтения.»;
+ * томов несколько — главы и часы считаются по всей книге и идут отдельной фразой,
+ * чтобы не казалось, что все они — в последнем томе.
+ */
+export function coverFacts(book) {
+  const volume = currentVolume(book);
+  if (!volume) return '';
   const chapters = book.volumes.reduce((n, v) => n + v.chapters.length, 0);
   const words = book.volumes.reduce((n, v) => n + v.words, 0);
-  const status = volume?.status === 'complete' ? 'завершён' : 'выходит прямо сейчас';
+  const status = volume.status === 'complete' ? 'завершён' : 'выходит прямо сейчас';
+  const size = `${chapters} ${plural(chapters, ['глава', 'главы', 'глав'])}, ${readingHours(words)}`;
+  return severalVolumes(book) ? `${volume.title} ${status}. Всего ${size}.` : `${volume.title} ${status}: ${size}.`;
+}
+
+function cover(site, book) {
   return html`
     <section class="cover" aria-labelledby="cover-title">
       <div class="cover-plate frame">
@@ -65,23 +85,32 @@ function cover(site, book) {
           ${continueAction(book)}
           <a class="btn" href="#/read">${raw(icons.list)}Оглавление</a>
         </div>
-        <p class="cover-facts">${volume?.title ?? ''} ${status}: ${chapters} ${plural(chapters, ['глава', 'главы', 'глав'])}, ${readingHours(words)}.</p>
+        <p class="cover-facts">${coverFacts(book)}</p>
         <p class="cover-author">${site.author}</p>
       </div>
     </section>`;
 }
 
-/** Последние главы: сначала свежие по дате публикации, без даты — с конца книги. */
-function latestList(book) {
+/**
+ * Последние главы: сначала свежие по дате публикации, без даты — с конца книги.
+ * note — строка под названием: дата выхода, а если томов несколько — ещё и том («Том II · 2 декабря»).
+ */
+export function latestList(book) {
   const time = (c) => parsePublishDate(c.publishedAt)?.getTime() ?? -Infinity;
+  const several = severalVolumes(book);
   return book.volumes
     .flatMap((volume, v) => volume.chapters.filter((c) => !c.draft).map((chapter, c) => ({ volume, chapter, v, c })))
     .sort((a, b) => (time(b.chapter) - time(a.chapter)) || (b.v - a.v) || (b.c - a.c))
-    .slice(0, LATEST_COUNT);
+    .slice(0, LATEST_COUNT)
+    .map(({ volume, chapter }) => ({
+      volume,
+      chapter,
+      note: [several ? volume.title : '', chapter.publishedAt ? formatPublishDate(chapter.publishedAt) : ''].filter(Boolean).join(' · '),
+    }));
 }
 
 function latestChapters(book, fresh) {
-  const volume = book.volumes.at(-1);
+  const volume = currentVolume(book);
   if (!volume) return '';
   const latest = latestList(book);
   const count = latest.filter(({ volume: v, chapter }) => fresh.has(chapterKey(v.number, chapter.id))).length;
@@ -94,6 +123,7 @@ function latestChapters(book, fresh) {
           <a class="text-link" href="#/read">Всё оглавление</a>
         </span>
       </div>
+      ${nextChapterNote(book)}
       <div class="home-volume-body">
         ${volume.cover ? html`
           <a class="volume-cover frame" href="#/read" aria-label="${volume.title}: оглавление">
@@ -101,11 +131,11 @@ function latestChapters(book, fresh) {
             <span class="volume-cover-title">${volume.title}</span>
           </a>` : ''}
         <ul class="rows">
-          ${latest.map(({ volume: v, chapter }) => html`
+          ${latest.map(({ volume: v, chapter, note }) => html`
             <li>
               <a class="row-link" href="#/read/${v.number}/${chapter.id}">
                 <span class="row-num">${chapter.id}</span>
-                <span class="row-title">${chapter.title || chapter.label}${fresh.has(chapterKey(v.number, chapter.id)) ? raw(` ${NEW_BADGE}`) : ''}${chapter.publishedAt ? html`<span class="row-date">${formatPublishDate(chapter.publishedAt)}</span>` : ''}</span>
+                <span class="row-title">${chapter.title || chapter.label}${fresh.has(chapterKey(v.number, chapter.id)) ? raw(` ${NEW_BADGE}`) : ''}${note ? html`<span class="row-date">${note}</span>` : ''}</span>
                 <span class="row-meta">${chapter.minutes} мин</span>
               </a>
             </li>`)}

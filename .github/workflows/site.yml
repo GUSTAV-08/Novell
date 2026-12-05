@@ -1,0 +1,79 @@
+# Сайт: сборка и выкладка на GitHub Pages.
+# Запускается после каждого изменения в main (в том числе из админки), каждые 15 минут
+# (главы по расписанию) и вручную (Actions → Сайт → Run workflow).
+# Один раз после переключения на этот workflow: Settings → Pages → Build and deployment → Source → GitHub Actions.
+# GitHub отключает расписание в репозитории без коммитов 60 дней — включить снова: Actions → Сайт → Enable workflow.
+name: Сайт
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # через 4 минуты после каждой четверти часа: в начале часа у GitHub очередь из чужих запусков
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+
+# Запуски идут по очереди: идущий не отменяется, ожидающий заменяется более новым
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Сборка
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # коммит сгенерированных файлов от github-actions[bot]
+      pages: read # источник Pages: из ветки или из Actions
+      deployments: read # выкладывался ли уже текущий main
+    outputs:
+      deploy: ${{ steps.autobuild.outputs.deploy }}
+      sha: ${{ steps.autobuild.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main # всегда свежий main, даже если запуск ждал в очереди
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Арты, главы по расписанию, индексы
+        id: autobuild
+        run: node tools/autobuild.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+
+  deploy:
+    name: Выкладка
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Сбой выкладки по расписанию не роняет запуск: иначе письмо каждые 15 минут
+    continue-on-error: ${{ github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.sha }} # коммит, который собрал job «Сборка»
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Копия сайта без служебного
+        run: node tools/pages.mjs _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - name: Выложить на GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -6,9 +6,9 @@ import { getJSON, getText } from '../core/data.js';
 import { html, raw, loadStyle, setTitle, plural } from '../core/dom.js';
 import { loadImageManifest, imageTag } from '../core/images.js';
 import { store } from '../core/store.js';
-import { parseBlocks, renderBlocks, escapeHtml } from '../lib/markdown.js';
-import { formatChapterHeading } from '../lib/book.js';
-import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter } from '../lib/reader.js';
+import { renderBlocks, escapeHtml } from '../lib/markdown.js';
+import { formatChapterHeading, chapterBlocks } from '../lib/book.js';
+import { locateChapter, chapterKey, paragraphAt, swipeAction, startsWithLetter, neighbourTitle } from '../lib/reader.js';
 import { icons, emblem, divider } from '../ui/icons.js';
 import { openImage } from '../ui/lightbox.js';
 import { attachSelectionMenu } from '../ui/selection-menu.js';
@@ -20,6 +20,7 @@ import { openQuoteCard } from '../ui/quote-card.js';
 import { toast } from '../ui/toast.js';
 import { addBookmark } from '../lib/bookmarks.js';
 import { shareUrl } from '../lib/share.js';
+import { nextChapterNote } from '../ui/next-chapter.js';
 
 /** Роутер не трогает прокрутку: читалка сама возвращает к нужному абзацу. */
 export const manageScroll = true;
@@ -102,17 +103,17 @@ function settingsPanel(reader) {
     </dialog>`;
 }
 
-function chapterNav(at) {
+function chapterNav(at, book) {
   const prev = at.prev
     ? html`<a class="chapter-nav-link is-prev" href="${chapterHref(at.prev)}" rel="prev">
         <span class="chapter-nav-dir">Предыдущая</span>
-        <span class="chapter-nav-title">${formatChapterHeading(at.prev.chapter)}</span></a>`
+        <span class="chapter-nav-title">${neighbourTitle(at, at.prev)}</span></a>`
     : '';
   const next = at.next
     ? html`<a class="chapter-nav-link is-next" href="${chapterHref(at.next)}" rel="next">
         <span class="chapter-nav-dir">Следующая</span>
-        <span class="chapter-nav-title">${formatChapterHeading(at.next.chapter)}</span></a>`
-    : html`<p class="chapter-nav-last">Это последняя опубликованная глава. Продолжение следует.</p>`;
+        <span class="chapter-nav-title">${neighbourTitle(at, at.next)}</span></a>`
+    : html`<div class="chapter-nav-last"><p>Это последняя опубликованная глава.</p>${nextChapterNote(book) || html`<p>Продолжение следует.</p>`}</div>`;
   return html`
     <nav class="chapter-nav" aria-label="Соседние главы">
       ${prev}${next}
@@ -199,7 +200,7 @@ export async function mount(root, { params, query }) {
         <a class="reader-toc-link" href="#/read" aria-label="Оглавление">${raw(icons.list)}<span>Оглавление</span></a>
         <p class="reader-bar-title">${hasTitle ? html`<b>${chapter.label}.</b> ${chapter.title}` : html`<b>${chapter.label}</b>`}</p>
         <button class="icon-button" type="button" data-bookmark-here aria-label="Закладка на этом месте" title="Закладка на этом месте">${raw(icons.bookmark)}</button>
-        <button class="icon-button" type="button" data-open-settings aria-label="Оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
+        <button class="icon-button" type="button" data-open-settings aria-label="Аа — оформление текста" aria-controls="reader-settings" aria-expanded="false"><span class="reader-aa" aria-hidden="true">Аа</span></button>
         <div class="reader-progress" aria-hidden="true"></div>
       </header>
 
@@ -211,13 +212,13 @@ export async function mount(root, { params, query }) {
           ${raw(divider())}
         </header>
         <div class="chapter-text">
-          ${raw(renderBlocks(parseBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
+          ${raw(renderBlocks(chapterBlocks(text), { skipH1: true, resolveFigure: figureResolver(gallery), resolveLink }))}
         </div>
         <footer class="chapter-end">
           ${raw(divider())}
           <p class="chapter-end-note">Конец главы</p>
           <p class="share-row"><button class="share-button" type="button" data-share>${raw(icons.share)}<span>Поделиться главой</span></button></p>
-          ${chapterNav(at)}
+          ${chapterNav(at, book)}
         </footer>
       </article>
 

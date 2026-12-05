@@ -575,6 +575,38 @@ button.spoiler-lock:focus-visible {
   font-size: var(--fs-small);
 }
 
+/* «Следующая глава — пятница, 11 декабря, 18:00 (через 2 дня)» */
+.next-chapter {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+/* Часы — по первой строке, даже когда текст перенёсся на две. */
+.next-chapter .icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin-top: 0.2em;
+  margin-top: calc((1lh - 1.15em) / 2);
+  color: var(--accent);
+}
+
+.next-chapter time {
+  color: var(--text);
+}
+
+.next-chapter.is-compact {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-small);
+}
+
+.next-chapter.is-due {
+  color: var(--accent-strong);
+}
+
 .section-links,
 .toc-links {
   display: inline-flex;

@@ -1,0 +1,54 @@
+# Проверки: тесты и сгенерированные данные для pull request (и вручную).
+# Выкладку сайта не блокируют — они про код, а не про контент.
+name: Проверки
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Тесты и данные
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Тесты
+        run: npm test
+      - name: Данные собираются без ошибок
+        run: node tools/build.mjs --check
+      - name: Сгенерированные файлы совпадают с content/
+        run: |
+          # «committed» — на момент прошлой сборки: глава, чей срок наступил после неё, не считается расхождением
+          BUILD_NOW=committed node tools/build.mjs
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::error::Сгенерированные файлы устарели: выполните «npm run build» и закоммитьте изменения."
+            exit 1
+          fi
+      - name: Сценарий автосборки (без коммита и выкладки)
+        run: node tools/autobuild.mjs --dry-run
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+      - name: epubcheck из кэша
+        id: epubcheck
+        uses: actions/cache@v6
+        with:
+          path: ~/epubcheck
+          key: epubcheck-5.4.0
+      - name: Скачать epubcheck (W3C)
+        if: steps.epubcheck.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/epubcheck.zip" https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip
+          unzip -q "$RUNNER_TEMP/epubcheck.zip" -d ~/epubcheck
+      - name: EPUB тома проходит epubcheck
+        run: |
+          # FB2 проверяется в npm test: корректный XML и обязательные элементы FictionBook
+          node tools/ebook.mjs "$RUNNER_TEMP/book"
+          java -jar ~/epubcheck/epubcheck-5.4.0/epubcheck.jar "$RUNNER_TEMP"/book/*.epub

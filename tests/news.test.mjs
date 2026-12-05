@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePublishDate, isRecent, trackNewChapters, isNewChapter } from '../src/lib/news.js';
+import {
+  parsePublishDate, isRecent, trackNewChapters, isNewChapter, hasPublishTime, isScheduled, formatPublishDate, describeNext,
+} from '../src/lib/news.js';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 11, 10, 12);
@@ -37,4 +39,55 @@ test('бейдж «Новая»: свежая или незнакомая — и
   assert.equal(isNewChapter({ key: '1/2', publishedAt: '2026-12-08', opened: true, unseen, now: NOW }), false);
   assert.equal(isNewChapter({ key: '1/3', opened: false, unseen, now: NOW }), true);
   assert.equal(isNewChapter({ key: '1/1', publishedAt: '2026-11-01', opened: false, unseen, now: NOW }), false);
+});
+
+test('время публикации: смещение и Z', () => {
+  assert.equal(parsePublishDate('2026-12-11T18:00+05:00').toISOString(), '2026-12-11T13:00:00.000Z');
+  assert.equal(parsePublishDate('2026-12-11T18:00-03:30').toISOString(), '2026-12-11T21:30:00.000Z');
+  assert.equal(parsePublishDate('2026-12-11T18:00Z').toISOString(), '2026-12-11T18:00:00.000Z');
+  assert.equal(parsePublishDate('2026-12-11T18:00+5'), null);
+  assert.equal(parsePublishDate('2026-12-11T25:00'), null, 'часов в сутках 24');
+});
+
+test('есть ли у даты публикации время', () => {
+  assert.equal(hasPublishTime('2026-12-11T18:00+05:00'), true);
+  assert.equal(hasPublishTime('2026-12-11 18:00'), true);
+  assert.equal(hasPublishTime('2026-12-11'), false);
+  assert.equal(hasPublishTime('мусор'), false);
+  assert.equal(hasPublishTime(undefined), false);
+});
+
+test('расписание: только со временем, в будущем и не черновик', () => {
+  const now = Date.UTC(2026, 11, 10, 12);
+  assert.equal(isScheduled({ publishedAt: '2026-12-11T18:00+05:00' }, now), true);
+  assert.equal(isScheduled({ publishedAt: '2026-12-11T18:00+05:00', draft: true }, now), false);
+  assert.equal(isScheduled({ publishedAt: '2026-12-11' }, now), false, 'дата без времени — подпись, не расписание');
+  assert.equal(isScheduled({ publishedAt: '2026-12-10T11:59Z' }, now), false);
+  assert.equal(isScheduled({ publishedAt: '2026-12-10T12:00Z' }, now), false, 'ровно в срок — уже вышла');
+  assert.equal(isScheduled({}, now), false);
+});
+
+test('автор восточнее UTC публикует «сразу» после местной полуночи — глава видна', () => {
+  // 02:00 по UTC+5 — это 21:00 прошлых суток по UTC; админка пишет местную дату без времени
+  const now = Date.UTC(2026, 11, 10, 21);
+  assert.equal(isScheduled({ publishedAt: '2026-12-11' }, now), false);
+});
+
+test('подпись даты: без времени — календарный день, со временем — по часовому поясу читателя', () => {
+  const now = Date.UTC(2026, 11, 20);
+  assert.equal(formatPublishDate('2026-12-03', now), '3 декабря');
+  assert.equal(formatPublishDate('2026-12-10T22:30Z', now, { timeZone: 'Asia/Yekaterinburg' }), '11 декабря');
+  assert.equal(formatPublishDate('2026-12-10T22:30Z', now, { timeZone: 'UTC' }), '10 декабря');
+  assert.equal(formatPublishDate('2025-12-03', now), '3 декабря 2025 г.');
+});
+
+test('следующая глава: когда и через сколько', () => {
+  const now = Date.UTC(2026, 11, 9, 13);
+  const next = { volume: 1, id: '74', label: 'Глава 74', at: '2026-12-11T13:00:00.000Z' };
+  assert.deepEqual(describeNext(next, now, { timeZone: 'Asia/Yekaterinburg' }), { when: 'пятница, 11 декабря, 18:00', relative: 'через 2 дня', due: false });
+  assert.equal(describeNext(next, Date.UTC(2026, 11, 11, 10), { timeZone: 'UTC' }).relative, 'через 3 часа');
+  assert.equal(describeNext(next, Date.UTC(2026, 11, 11, 12, 40), { timeZone: 'UTC' }).relative, 'через 20 минут');
+  assert.equal(describeNext(next, Date.UTC(2026, 11, 11, 12, 59, 30), { timeZone: 'UTC' }).relative, 'через минуту');
+  assert.equal(describeNext(next, Date.UTC(2026, 11, 11, 13, 5)).due, true);
+  assert.equal(describeNext(null, now), null);
 });

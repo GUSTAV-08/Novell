@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { locateChapter, readingState, swipeAction, paragraphAt, chapterKey, startsWithLetter } from '../src/lib/reader.js';
+import { locateChapter, readingState, swipeAction, paragraphAt, chapterKey, startsWithLetter, neighbourTitle } from '../src/lib/reader.js';
 
 const BOOK = {
   volumes: [
@@ -117,4 +117,18 @@ test('продолжить: нечего продолжать', async () => {
   const { continueTarget } = await import('../src/lib/reader.js');
   assert.equal(continueTarget(BOOK, { last: null, chapters: {} }), null);
   assert.equal(continueTarget(BOOK, { last: { volume: 1, chapter: '99' }, chapters: {} }), null);
+});
+
+/* ---------- neighbourTitle ---------- */
+
+test('соседняя глава из другого тома подписана томом, из того же — нет', () => {
+  const book = { volumes: [
+    { number: 1, title: 'Том I', chapters: [{ id: '73', label: 'Глава 73', title: 'Конец пути' }] },
+    { number: 2, title: 'Том II', chapters: [{ id: '1', label: 'Глава 1', title: 'Новый лёд' }, { id: '2', label: 'Глава 2', title: 'След' }] },
+  ] };
+  const first = locateChapter(book, 2, '1');
+  assert.equal(neighbourTitle(first, first.prev), 'Том I · Глава 73. Конец пути');
+  assert.equal(neighbourTitle(first, first.next), 'Глава 2. След');
+  const last = locateChapter(book, 1, '73');
+  assert.equal(neighbourTitle(last, last.next), 'Том II · Глава 1. Новый лёд');
 });

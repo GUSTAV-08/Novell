@@ -31,16 +31,19 @@ const SHELL = [
   'manifest.webmanifest',
   'favicon.svg',
   'assets/icons/icon-192.png',
+  'src/core/analytics.js',
   'src/core/data.js',
   'src/core/dom.js',
   'src/core/images.js',
   'src/core/offline.js',
   'src/core/router.js',
   'src/core/store.js',
+  'src/lib/analytics.js',
   'src/lib/book.js',
   'src/lib/bookmarks.js',
   'src/lib/characters.js',
   'src/lib/codex.js',
+  'src/lib/deploy-status.js',
   'src/lib/ebook.js',
   'src/lib/frontmatter.js',
   'src/lib/gallery.js',
@@ -82,6 +85,7 @@ const SHELL = [
   'src/ui/lightbox.js',
   'src/ui/mode.js',
   'src/ui/news.js',
+  'src/ui/next-chapter.js',
   'src/ui/quote-card.js',
   'src/ui/selection-menu.js',
   'src/ui/share.js',
@@ -238,7 +242,8 @@ self.addEventListener('fetch', (event) => {
   if (!isLocal(url)) return;
   const path = relPath(url);
 
-  if (path === 'sw.js') return;
+  // deploy.json — что сейчас выложено (для админки): только из сети, никогда из кэша
+  if (path === 'sw.js' || path === 'deploy.json') return;
   if (path.startsWith('s/')) {
     event.respondWith(fetch(request).catch(() => shareRedirect(path)));
     return;

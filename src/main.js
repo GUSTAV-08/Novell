@@ -7,6 +7,7 @@ import { initShell, setActiveRoute, renderError } from './ui/shell.js';
 import { startMode, setScene, sceneFor } from './ui/mode.js';
 import { closeLightbox } from './ui/lightbox.js';
 import { registerServiceWorker } from './core/offline.js';
+import { trackPage } from './core/analytics.js';
 
 const page = (name) => () => import(`./views/${name}.js`);
 // Авторская админка: скрытый адрес, в меню сайта его нет; код загружается только автору
@@ -48,6 +49,9 @@ const router = createRouter({
     if (search?.open) search.close();
     setActiveRoute(info.name);
     setScene(sceneFor(info.name));
+  },
+  onRendered(info) {
+    trackPage(info); // анонимная статистика посещений, если автор её включил
   },
   onError(error) {
     console.error(error);

@@ -7,6 +7,7 @@
  *
  * ANNOUNCE пишет tools/autobuild.mjs (job «Сборка»). Канал — content/site.json → telegram
  * или переменная TELEGRAM_CHAT_ID. Никогда не падает: сбой — предупреждение в отчёте запуска.
+ * Отправляет по-настоящему (адреса в IndexNow — даже без токена): проверять — npm test, поддельный fetch.
  */
 import fs from 'node:fs';
 import path from 'node:path';

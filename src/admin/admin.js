@@ -13,6 +13,8 @@ import { loadWorkspace, buildWorkspace } from './workspace.js';
 import { toJsonFile } from './authoring.js';
 import { runPublish } from './ui.js';
 import { statsCard, mountStatsCard } from './stats.js';
+import { seoCard, mountSeoCard } from './seo.js';
+import { telegramCard, mountTelegramCard } from './telegram.js';
 import { deployCard, mountDeployCard } from './deploy.js';
 import * as chapters from './chapters.js';
 import * as characters from './characters.js';
@@ -296,6 +298,8 @@ function renderDashboard(ctx) {
       </form>
     </section>
     ${statsCard(ctx)}
+    ${seoCard(ctx)}
+    ${telegramCard(ctx)}
     <section class="adm-card adm-notes">
       <h2>Как это работает</h2>
       <ul>
@@ -399,6 +403,8 @@ function route(info) {
     mountDeployCard(ctx);
     mountCommentsCard(ctx);
     mountStatsCard(ctx);
+    mountSeoCard(ctx);
+    mountTelegramCard(ctx);
     return;
   }
   try {

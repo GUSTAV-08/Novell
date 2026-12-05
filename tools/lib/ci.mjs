@@ -5,7 +5,7 @@
 import { hasPublishTime } from '../../src/lib/news.js';
 
 /** Что сборка генерирует и что бот имеет право коммитить. content/ — только автор. */
-export const GENERATED_PATHS = ['data', 's', 'sitemap.xml', 'feed.xml', 'index.html', 'sw.js', 'assets/img', 'assets/og'];
+export const GENERATED_PATHS = ['data', 's', 'sitemap.xml', 'feed.xml', 'robots.txt', 'index.html', 'sw.js', 'assets/img', 'assets/og'];
 
 /** Что не выкладывается на сайт (по первой папке пути). */
 export const SITE_EXCLUDE = ['.git', '.github', 'node_modules', 'art', 'tests', 'tools', 'docs', '_site'];
@@ -21,19 +21,31 @@ export function processedImages(before, after) {
   return Object.keys(after ?? {}).filter((id) => before?.[id]?.fp !== after[id].fp);
 }
 
+const chapterName = (c) => (c.title ? `${c.label}. ${c.title}` : c.label);
+
 /**
- * Сообщение коммита бота: «Публикация по расписанию: Глава 74. Тайна», «Картинки: обработан арт scenes/x»,
- * иначе «Автосборка: обновлены индексы». По расписанию — только главы со временем выхода.
+ * Сообщение коммита бота: «Публикация по расписанию: Глава 74. Тайна», «Анонс: Глава 75. Лёд»,
+ * «Картинки: обработан арт scenes/x», иначе «Автосборка: обновлены индексы». По расписанию — только
+ * главы со временем выхода; announced — ключи «том/глава» объявленных (вышедшие по расписанию
+ * второй раз не называются); initialAnnounced — сколько глав запомнено при первом запуске анонсов.
  */
-export function commitMessage({ beforeBook, afterBook, images = [] }) {
+export function commitMessage({ beforeBook, afterBook, images = [], announced = [], initialAnnounced = 0 }) {
   const parts = [];
+  const scheduled = new Set();
   if (beforeBook) {
     const known = chapterKeys(beforeBook);
     const published = (afterBook?.volumes ?? []).flatMap((v) => (v.chapters ?? [])
       .filter((c) => !known.has(`${v.number}/${c.id}`) && hasPublishTime(c.publishedAt))
-      .map((c) => (c.title ? `${c.label}. ${c.title}` : c.label)));
+      .map((c) => {
+        scheduled.add(`${v.number}/${c.id}`);
+        return chapterName(c);
+      }));
     if (published.length) parts.push(`Публикация по расписанию: ${published.join('; ')}`);
   }
+  const names = new Map((afterBook?.volumes ?? []).flatMap((v) => (v.chapters ?? []).map((c) => [`${v.number}/${c.id}`, chapterName(c)])));
+  const fresh = announced.filter((key) => !scheduled.has(key) && names.has(key)).map((key) => names.get(key));
+  if (fresh.length) parts.push(`Анонс: ${fresh.join('; ')}`);
+  if (initialAnnounced) parts.push(`Анонсы: запомнены вышедшие главы (${initialAnnounced})`);
   if (images.length === 1) parts.push(`Картинки: обработан арт ${images[0]}`);
   else if (images.length > 1) parts.push(`Картинки: обработано артов: ${images.length}`);
   return parts.length ? parts.join(' · ') : 'Автосборка: обновлены индексы';

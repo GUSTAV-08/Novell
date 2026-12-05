@@ -29,6 +29,15 @@ test('сообщение коммита: несколько артов; инач
   assert.equal(commitMessage({ beforeBook: null, afterBook: BEFORE, images: [] }), 'Автосборка: обновлены индексы', 'первая сборка');
 });
 
+test('сообщение коммита: анонс главы; вышедшая по расписанию не повторяется; первый запуск', () => {
+  const after = book(chapter('73', 'Буря'), chapter('74', 'Тайна'));
+  assert.equal(commitMessage({ beforeBook: after, afterBook: after, announced: ['1/74'] }), 'Анонс: Глава 74. Тайна');
+  assert.equal(commitMessage({ beforeBook: after, afterBook: after, announced: ['1/73', '1/74'], images: ['scenes/x'] }), 'Анонс: Глава 73. Буря; Глава 74. Тайна · Картинки: обработан арт scenes/x');
+  const scheduled = book(chapter('73', 'Буря'), chapter('74', 'Тайна', '2026-12-11T18:00+05:00'));
+  assert.equal(commitMessage({ beforeBook: BEFORE, afterBook: scheduled, announced: ['1/74'] }), 'Публикация по расписанию: Глава 74. Тайна');
+  assert.equal(commitMessage({ beforeBook: after, afterBook: after, initialAnnounced: 73 }), 'Анонсы: запомнены вышедшие главы (73)');
+});
+
 test('обработанные арты: новые и с другим отпечатком', () => {
   const before = { a: { fp: '1' }, b: { fp: '2' }, gone: { fp: '3' } };
   const after = { a: { fp: '1', og: true }, b: { fp: 'X' }, fresh: { fp: '5' } };
@@ -75,7 +84,7 @@ test('файлы сайта: без оригиналов артов, инстр�
 test('бот коммитит только сгенерированное — никогда content/', () => {
   assert.ok(GENERATED_PATHS.every((p) => !p.startsWith('content')));
   assert.ok(GENERATED_PATHS.every(isSiteFile), 'всё сгенерированное попадает на сайт');
-  for (const p of ['data', 's', 'sitemap.xml', 'feed.xml', 'assets/img', 'assets/og']) assert.ok(GENERATED_PATHS.includes(p), p);
+  for (const p of ['data', 's', 'sitemap.xml', 'feed.xml', 'robots.txt', 'assets/img', 'assets/og']) assert.ok(GENERATED_PATHS.includes(p), p);
 });
 
 /* ---------- попытки автосборки ---------- */

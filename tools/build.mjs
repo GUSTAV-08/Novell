@@ -21,7 +21,7 @@ import { buildIndexes, isGeneratedPath } from '../src/lib/indexer.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONTENT_FILE = /\.(md|json)$/;
 // Код админки и сборки нужен только автору — читателям его заранее не скачиваем
-const AUTHOR_ONLY = /^src\/(admin\/|lib\/(indexer|imageplan|content)\.js$|styles\/views\/admin\.css$)/;
+const AUTHOR_ONLY = /^src\/(admin\/|lib\/(indexer|imageplan|content|static-pages|hash)\.js$|styles\/views\/admin\.css$)/;
 
 function walk(root, rel) {
   const abs = path.join(root, rel);

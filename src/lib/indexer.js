@@ -11,7 +11,8 @@
  */
 import { parseFrontMatter } from './frontmatter.js';
 import { parseBlocks, escapeHtml } from './markdown.js';
-import { parseChapterHeading } from './book.js';
+import { parseChapterHeading, WORDS_PER_MINUTE } from './book.js';
+import { hashText } from './hash.js';
 import { normalizeText } from './search.js';
 import { createLinkResolver } from './links.js';
 import {
@@ -20,36 +21,17 @@ import {
 import { normalizeRef } from './spoilers.js';
 import { parsePublishDate, isScheduled } from './news.js';
 import { isGoatCounterCode } from './analytics.js';
+import { buildStaticPages, sitemapXml, robotsTxt, indexNowKey, ogTags, OG_CARD, DESCRIPTION_LENGTH } from './static-pages.js';
+import { parseVerification, parseTelegramChannel } from './social.js';
 
-export const WORDS_PER_MINUTE = 170;
+export { WORDS_PER_MINUTE, hashText };
 export const TIERS = ['main', 'major', 'secondary', 'minor'];
 export const CHARACTER_KEYS = new Set([
   '$schema', 'id', 'name', 'fullName', 'aliases', 'role', 'tier', 'teaser', 'quote', 'portrait', 'hero', 'images',
   'stats', 'appearance', 'combat', 'weapons', 'skills', 'summary', 'personality', 'traits', 'biography',
   'secrets', 'relations', 'power', 'timeline', 'trivia', 'firstAppearance', 'sheets',
 ]);
-/** Карточки для соцсетей (assets/og/*.jpg) — стандартный размер превью ссылок. */
-export const OG_CARD = { width: 1200, height: 630, root: 'assets/og/' };
-const DESCRIPTION_LENGTH = 200;
-const THEME_COLOR = '#0c1017';
-
-/**
- * Короткий детерминированный хэш текста (8 шестнадцатеричных знаков) для сброса кэша.
- * Без crypto, чтобы Node и браузер давали одинаковый результат.
- */
-export function hashText(text) {
-  const s = String(text);
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return ((h1 ^ h2) >>> 0).toString(16).padStart(8, '0');
-}
+export { OG_CARD };
 
 const stripComment = ({ $comment, ...rest }) => rest;
 const json = (value) => `${JSON.stringify(value)}\n`;
@@ -73,18 +55,56 @@ function listDir(ctx, rel) {
   return { dirs: [...dirs].sort(), files: [...files].sort() };
 }
 
+/** Файл JSON с объектом { … } внутри; иначе — ошибка с именем файла и null. */
 function readJson(ctx, rel) {
   const text = ctx.files.get(rel);
   if (text === undefined) {
     ctx.errors.push(`${rel}: файл не найден`);
     return null;
   }
+  let value;
   try {
-    return JSON.parse(text);
+    value = JSON.parse(text);
   } catch (error) {
     ctx.errors.push(`${rel}: не читается как JSON — ${error.message}`);
     return null;
   }
+  if (!isObject(value)) {
+    ctx.errors.push(`${rel}: внутри должен быть объект в фигурных скобках { … }`);
+    return null;
+  }
+  return value;
+}
+
+/*
+ * Форма JSON. Код сборки и сайта ждёт в этих полях списки и объекты; неверное поле — ошибка
+ * с файлом и полем (публиковать нельзя), а не TypeError, который роняет сборку без объяснений.
+ */
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Список из поля; нет поля (или null) — пустой список; не список — ошибка и пустой список. */
+function expectArray(ctx, value, where, field) {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value)) return value;
+  ctx.errors.push(`${where}: поле ${field} должно быть списком [ … ]`);
+  return [];
+}
+
+/** Объект из поля; нет поля (или null) — пустой объект; не объект — ошибка и пустой объект. */
+function expectObject(ctx, value, where, field) {
+  if (value === undefined || value === null) return {};
+  if (isObject(value)) return value;
+  ctx.errors.push(`${where}: поле ${field} должно быть объектом { … }`);
+  return {};
+}
+
+/** Элементы списка, которые должны быть объектами: остальные — ошибка «элемент N — не объект», и они пропускаются. */
+function objectItems(ctx, list, where, field) {
+  return list.filter((item, i) => {
+    if (isObject(item)) return true;
+    ctx.errors.push(`${where}: в списке ${field} элемент ${i + 1} — не объект { … }`);
+    return false;
+  });
 }
 
 /** Спойлеры ||sp:глава|…|| и поля unlockChapter: ссылка на главу должна читаться (45, «2/15», future). */
@@ -210,17 +230,37 @@ function buildBook(ctx) {
 /* Персонажи                                                            */
 /* ------------------------------------------------------------------ */
 
+// Форма анкеты (content/characters/_schema.json): списки, списки объектов и объекты
+const CHARACTER_LISTS = ['aliases', 'images', 'weapons', 'skills', 'traits', 'secrets', 'relations', 'timeline', 'trivia', 'sheets'];
+const CHARACTER_OBJECT_LISTS = new Set(['weapons', 'skills', 'relations', 'sheets']);
+const CHARACTER_OBJECTS = ['stats', 'appearance', 'combat', 'power'];
+
+/** Анкета в той форме, которую ждут сборка и сайт: неверные поля — ошибки, а в сборку идут исправленными. */
+function characterShape(ctx, data, rel) {
+  const out = { ...data };
+  for (const field of CHARACTER_LISTS) {
+    if (!(field in out)) continue;
+    const list = expectArray(ctx, out[field], rel, field);
+    out[field] = CHARACTER_OBJECT_LISTS.has(field) ? objectItems(ctx, list, rel, field) : list;
+  }
+  for (const field of CHARACTER_OBJECTS) {
+    if (field in out) out[field] = expectObject(ctx, out[field], rel, field);
+  }
+  return out;
+}
+
 function buildCharacters(ctx) {
   const list = [];
   const files = listDir(ctx, 'content/characters').files.filter((name) => name.endsWith('.json') && !name.startsWith('_'));
   for (const file of files) {
     const rel = `content/characters/${file}`;
-    const data = readJson(ctx, rel);
-    if (!data) continue;
-    if (!data.id || !data.name) {
-      ctx.errors.push(`${rel}: обязательны поля id и name`);
+    const raw = readJson(ctx, rel);
+    if (!raw) continue;
+    if (typeof raw.id !== 'string' || !raw.id || typeof raw.name !== 'string' || !raw.name) {
+      ctx.errors.push(`${rel}: обязательны поля id и name (текстом в кавычках)`);
       continue;
     }
+    const data = characterShape(ctx, raw, rel);
     if (`${data.id}.json` !== file) ctx.errors.push(`${rel}: id «${data.id}» должен совпадать с именем файла`);
     for (const key of Object.keys(data)) {
       if (!CHARACTER_KEYS.has(key)) ctx.warnings.push(`${rel}: неизвестное поле «${key}» (опечатка?) — на сайте не покажется`);
@@ -234,7 +274,7 @@ function buildCharacters(ctx) {
     checkImage(ctx, data.hero, rel);
     (data.images ?? []).forEach((id) => checkImage(ctx, id, rel));
     (data.sheets ?? []).forEach((sheet) => checkImage(ctx, sheet.image, rel));
-    list.push({ ...data, _file: rel, _hash: hashText(JSON.stringify(data)) });
+    list.push({ ...data, _file: rel, _hash: hashText(JSON.stringify(raw)) });
   }
 
   const { characters, errors } = linkCharacters(list);
@@ -266,8 +306,9 @@ function buildCharacters(ctx) {
 /* ------------------------------------------------------------------ */
 
 function buildCodex(ctx, book) {
-  const config = readJson(ctx, 'content/codex/categories.json');
-  const categories = (config?.categories ?? []).map((c) => ({ ...c }));
+  const CATEGORIES = 'content/codex/categories.json';
+  const config = readJson(ctx, CATEGORIES);
+  const categories = objectItems(ctx, expectArray(ctx, config?.categories, CATEGORIES, 'categories'), CATEGORIES, 'categories').map((c) => ({ ...c }));
   const known = new Set(categories.map((c) => c.id));
   const articles = [];
   const bodies = new Map();
@@ -347,11 +388,12 @@ function findChapter(book, volume, chapter) {
 }
 
 function buildGallery(ctx, book) {
-  const data = readJson(ctx, 'content/gallery/gallery.json');
+  const GALLERY = 'content/gallery/gallery.json';
+  const data = readJson(ctx, GALLERY);
   const items = [];
   const ids = new Set();
   let planned = 0;
-  for (const item of data?.items ?? []) {
+  for (const item of objectItems(ctx, expectArray(ctx, data?.items, GALLERY, 'items'), GALLERY, 'items')) {
     const where = `content/gallery/gallery.json → «${item.id}»`;
     if (!item.id) ctx.errors.push('content/gallery/gallery.json: у элемента нет id');
     if (ids.has(item.id)) ctx.errors.push(`${where}: повторяющийся id`);
@@ -377,8 +419,10 @@ function buildGallery(ctx, book) {
 }
 
 function buildMap(ctx) {
-  const data = readJson(ctx, 'content/map/map.json');
-  if (!data) return { layers: [] };
+  const MAP = 'content/map/map.json';
+  const raw = readJson(ctx, MAP);
+  if (!raw) return { layers: [] };
+  const data = 'layers' in raw ? { ...raw, layers: objectItems(ctx, expectArray(ctx, raw.layers, MAP, 'layers'), MAP, 'layers') } : raw;
   const ids = new Set();
   for (const layer of data.layers ?? []) {
     const where = `content/map/map.json → слой «${layer.id}»`;
@@ -437,6 +481,9 @@ function validateLinksAndFigures(ctx, { book, codex, codexBodies, characters, ga
 /* Поиск                                                                */
 /* ------------------------------------------------------------------ */
 
+/** Простой текст без разметки и без спойлеров (скрытое не должно находиться поиском). */
+const plain = (text) => (typeof text === 'string' ? excerpt(text, Number.MAX_SAFE_INTEGER, { spoilers: 'hide' }) : '');
+
 function buildSearch({ book, codex, codexBodies, characters }) {
   const docs = [];
   for (const c of characters) {
@@ -446,7 +493,8 @@ function buildSearch({ book, codex, codexBodies, characters }) {
       title: c.name,
       sub: c.role ?? '',
       href: `#/characters/${c.id}`,
-      text: normalizeText([c.fullName, ...(c.aliases ?? []), c.role, c.teaser, c.summary, c.stats?.race, c.stats?.faction].filter(Boolean).join(' ')),
+      // Тизер и описание могут содержать спойлеры — в поиск идёт текст без них
+      text: normalizeText([c.fullName, ...(c.aliases ?? []), c.role, plain(c.teaser), plain(c.summary), c.stats?.race, c.stats?.faction].filter(Boolean).join(' ')),
     });
   }
   const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
@@ -459,7 +507,7 @@ function buildSearch({ book, codex, codexBodies, characters }) {
       title: a.title,
       sub: a.region ? `${categoryTitle.get(a.category)}: ${a.region}` : categoryTitle.get(a.category),
       href: `#/codex/${a.category}/${a.id}`,
-      text: normalizeText([...(a.aliases ?? []), ...(a.tags ?? []), excerpt(body, Number.MAX_SAFE_INTEGER, { spoilers: 'keep' })].join(' ')),
+      text: normalizeText([...(a.aliases ?? []), ...(a.tags ?? []), plain(body)].join(' ')),
     });
   }
   for (const v of book.volumes) {
@@ -478,140 +526,10 @@ function buildSearch({ book, codex, codexBodies, characters }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Превью ссылок: Open Graph, страницы s/**.html, sitemap.xml           */
+/* Превью ссылок: Open Graph главной; страницы s/** — src/lib/static-pages.js */
 /* ------------------------------------------------------------------ */
 
 const attr = (value) => escapeHtml(String(value ?? '').replace(/\s+/g, ' ').trim());
-
-/** Абсолютный адрес картинки-превью: карточка 1200×630 из data/images.json или общая обложка сайта. */
-function ogImage(ctx, site, candidates) {
-  for (const id of candidates) {
-    if (id && ctx.imageManifest?.images?.[id]?.og) return `${site.url}${OG_CARD.root}${id}.jpg`;
-  }
-  return site.socialImage ? `${site.url}${site.socialImage}` : null;
-}
-
-function ogTags({ site, type, title, description, url, image, imageAlt }) {
-  return [
-    `<link rel="canonical" href="${attr(url)}">`,
-    `<meta property="og:site_name" content="${attr(site.title)}">`,
-    '<meta property="og:locale" content="ru_RU">',
-    `<meta property="og:type" content="${type}">`,
-    `<meta property="og:title" content="${attr(title)}">`,
-    `<meta property="og:description" content="${attr(description)}">`,
-    `<meta property="og:url" content="${attr(url)}">`,
-    ...(image ? [
-      `<meta property="og:image" content="${attr(image)}">`,
-      `<meta property="og:image:width" content="${OG_CARD.width}">`,
-      `<meta property="og:image:height" content="${OG_CARD.height}">`,
-      `<meta property="og:image:alt" content="${attr(imageAlt ?? title)}">`,
-    ] : []),
-    `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">`,
-  ];
-}
-
-/** Лёгкая статическая страница для краулеров соцсетей; человека сразу переводит в приложение. */
-function sharePage(site, { route, heading, description, image, imageAlt, kicker }) {
-  const depth = route.split('/').length;
-  const up = '../'.repeat(depth);
-  const target = `${up}#/${route}`;
-  const title = `${heading} — ${site.title}`;
-  const tags = ogTags({ site, type: 'article', title, description, url: `${site.url}s/${route}.html`, image, imageAlt });
-  return `<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${attr(title)}</title>
-<meta name="description" content="${attr(description)}">
-${tags.join('\n')}
-<meta name="theme-color" content="${THEME_COLOR}">
-<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
-<style>html{background:${THEME_COLOR};color:#d6cfc1;font:1.125rem/1.6 Georgia,'Times New Roman',serif}body{max-width:36rem;margin:0 auto;padding:12vh 1.25rem}h1{font-weight:400;line-height:1.2;color:#e8dcc0}p{margin:0 0 1rem}.kicker{color:#a08a5e;letter-spacing:.08em;text-transform:uppercase;font-size:.8rem}a{color:#c2a36b}</style>
-<script>location.replace('${target}')</script>
-</head>
-<body>
-<main>
-<p class="kicker">${attr(site.title)}${kicker ? ` · ${attr(kicker)}` : ''}</p>
-<h1>${attr(heading)}</h1>
-<p>${attr(description)}</p>
-<p><a href="${target}">Открыть на сайте →</a></p>
-</main>
-</body>
-</html>
-`;
-}
-
-function buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery }) {
-  const pages = [];
-  const galleryById = new Map(gallery.items.map((item) => [item.id, item]));
-  const characterName = new Map(characters.map((c) => [c.id, c.name]));
-
-  for (const volume of book.volumes) {
-    for (const chapter of volume.chapters) {
-      const heading = [chapter.label, chapter.title].filter(Boolean).join('. ');
-      const figure = chapter.figures.map((ref) => galleryById.get(ref)).find(Boolean);
-      pages.push({
-        route: `read/${volume.number}/${chapter.id}`,
-        heading,
-        kicker: volume.title,
-        description: excerpt(bookBodies.get(`${volume.number}/${chapter.id}`) ?? '', DESCRIPTION_LENGTH) || site.description,
-        image: ogImage(ctx, site, [figure?.image]),
-        imageAlt: figure?.title ?? heading,
-      });
-    }
-  }
-  for (const c of characters) {
-    pages.push({
-      route: `characters/${c.id}`,
-      heading: c.name,
-      kicker: 'Персонажи',
-      description: excerpt(c.teaser ?? '', DESCRIPTION_LENGTH) || excerpt(c.summary ?? '', DESCRIPTION_LENGTH) || c.role || site.description,
-      image: ogImage(ctx, site, [c.hero, c.portrait, ...(c.images ?? []), ...(c.sheets ?? []).map((s) => s.image)]),
-      imageAlt: c.name,
-    });
-  }
-  const categoryTitle = new Map(codex.categories.map((c) => [c.id, c.title]));
-  for (const a of codex.articles) {
-    pages.push({
-      route: `codex/${a.category}/${a.id}`,
-      heading: a.title,
-      kicker: `Кодекс · ${categoryTitle.get(a.category) ?? ''}`,
-      // Статья, скрытая до главы, не пересказывает себя в превью
-      description: a.unlockChapter ? `Статья из Кодекса мира «${site.title}».` : a.excerpt || site.description,
-      image: ogImage(ctx, site, [a.image]),
-      imageAlt: a.title,
-    });
-  }
-  for (const item of gallery.items) {
-    const parts = [item.label];
-    if (item.caption) parts.push(excerpt(item.caption, DESCRIPTION_LENGTH));
-    if (item.chapterTitle) parts.push(`Иллюстрация к главе «${item.chapterTitle}»`);
-    const names = (item.characters ?? []).map((id) => characterName.get(id)).filter(Boolean);
-    if (names.length) parts.push(names.join(', '));
-    pages.push({
-      route: `gallery/${item.id}`,
-      heading: item.title,
-      kicker: 'Галерея',
-      description: parts.filter(Boolean).join(' · ') || site.description,
-      image: ogImage(ctx, site, [item.image]),
-      imageAlt: item.title,
-    });
-  }
-
-  const files = {};
-  for (const page of pages) files[`s/${page.route}.html`] = sharePage(site, page);
-  return files;
-}
-
-function sitemap(site, sharePaths) {
-  const urls = [site.url, ...sharePaths.map((p) => `${site.url}${p}`)];
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`).join('\n')}
-</urlset>
-`;
-}
 
 /* ---------------- RSS ---------------- */
 
@@ -667,8 +585,31 @@ ${dates.length ? `  <lastBuildDate>${new Date(Math.max(...dates)).toUTCString()}
 const OG_START = '<!-- og:start -->';
 const OG_END = '<!-- og:end -->';
 
-/** Блок мета-тегов главной: Open Graph, Twitter, canonical и описание книги для поисковиков (JSON-LD). */
-function homeHead(ctx, site) {
+/** Поисковики, чьи коды подтверждения берутся из site.seo: поле, имя мета-тега, где взять код. */
+const VERIFICATION = [
+  { key: 'google', meta: 'google-site-verification', where: 'Google Search Console' },
+  { key: 'yandex', meta: 'yandex-verification', where: 'Яндекс Вебмастера' },
+];
+
+/** Коды подтверждения из site.seo для мета-тегов главной; неверный код — предупреждение, тег не ставится. */
+function verificationTags(ctx, site) {
+  if (site.seo === undefined || site.seo === null) return [];
+  if (!isObject(site.seo)) {
+    ctx.warnings.push('content/site.json: поле seo должно быть объектом { "google": "…", "yandex": "…" } — коды подтверждения не поставлены');
+    return [];
+  }
+  const tags = [];
+  for (const { key, meta, where } of VERIFICATION) {
+    const code = parseVerification(site.seo[key]);
+    if (code === null) {
+      ctx.warnings.push(`content/site.json: seo.${key} «${String(site.seo[key]).slice(0, 60)}» — не похоже на код подтверждения: вставьте код или весь тег <meta name="${meta}" …> из ${where}`);
+    } else if (code) tags.push(`<meta name="${meta}" content="${code}">`);
+  }
+  return tags;
+}
+
+/** Блок мета-тегов главной: коды подтверждения, Open Graph, Twitter, canonical и описание книги (JSON-LD). */
+function homeHead(ctx, site, verification = []) {
   const image = site.socialImage ? `${site.url}${site.socialImage}` : null;
   const book = {
     '@context': 'https://schema.org',
@@ -685,20 +626,21 @@ function homeHead(ctx, site) {
   };
   const ld = JSON.stringify(book).replace(/</g, '\\u003c');
   return [
+    ...verification,
     ...ogTags({ site, type: 'website', title: site.title, description: site.description, url: site.url, image, imageAlt: site.socialImageAlt ?? site.title }),
     `<link rel="alternate" type="application/rss+xml" title="${attr(site.title)} — новые главы" href="${attr(`${site.url}feed.xml`)}">`,
     `<script type="application/ld+json">${ld}</script>`,
   ].map((line) => `  ${line}`).join('\n');
 }
 
-function updateIndexHtml(ctx, site, indexHtml) {
+function updateIndexHtml(ctx, site, indexHtml, verification) {
   const start = indexHtml.indexOf(OG_START);
   const end = indexHtml.indexOf(OG_END);
   if (start === -1 || end < start) {
     ctx.warnings.push(`index.html: нет меток ${OG_START} … ${OG_END} — мета-теги главной не обновлены`);
     return null;
   }
-  return `${indexHtml.slice(0, start + OG_START.length)}\n${homeHead(ctx, site)}\n  ${indexHtml.slice(end)}`;
+  return `${indexHtml.slice(0, start + OG_START.length)}\n${homeHead(ctx, site, verification)}\n  ${indexHtml.slice(end)}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -778,17 +720,26 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
     description: siteRaw.description ?? excerpt(siteRaw.annotation ?? '', DESCRIPTION_LENGTH),
   } : null;
   if (site && !site.url) ctx.warnings.push('content/site.json: нет url сайта — превью ссылок для соцсетей и sitemap.xml не созданы');
+  if (site && site.telegram !== undefined && site.telegram !== null && parseTelegramChannel(site.telegram) === null) {
+    ctx.warnings.push(`content/site.json: telegram «${String(site.telegram).slice(0, 60)}» — нужна ссылка на открытый канал вида https://t.me/имя (или @имя): пока у читателей только RSS`);
+  }
   const goatcounter = site?.analytics?.goatcounter;
   if (goatcounter && !isGoatCounterCode(goatcounter)) {
     ctx.warnings.push(`content/site.json: analytics.goatcounter «${goatcounter}» — нужен код сайта в GoatCounter (латиница в нижнем регистре, цифры и дефис), статистика пока не работает`);
   }
+  const verification = site ? verificationTags(ctx, site) : [];
   if (site?.url) {
-    const pages = buildSharePages(ctx, site, { book, bookBodies, characters, codex, gallery });
-    Object.assign(out, pages);
-    out['sitemap.xml'] = sitemap(site, Object.keys(pages));
+    const pages = buildStaticPages(ctx, site, { book, bookBodies, characters, codex, codexBodies, gallery });
+    Object.assign(out, pages.files);
+    out['sitemap.xml'] = sitemapXml(site, pages.entries);
+    const robots = robotsTxt(site);
+    if (robots) out['robots.txt'] = robots;
+    // IndexNow: ключ в s/ — Яндекс и Bing принимают от нас адреса s/… (отправляет tools/announce.mjs)
+    const key = indexNowKey(site.url);
+    out[`s/${key}.txt`] = key;
     out['feed.xml'] = buildFeed(site, book, bookBodies);
     if (indexHtml !== null) {
-      const updated = updateIndexHtml(ctx, site, indexHtml);
+      const updated = updateIndexHtml(ctx, site, indexHtml, verification);
       if (updated !== null) out['index.html'] = updated;
     }
   }
@@ -796,7 +747,10 @@ export function buildIndexes(files, { imageManifest = null, drafts = false, inde
   return { outputs, files: out, errors: ctx.errors, warnings: ctx.warnings, counts };
 }
 
-/** Сгенерированные сборкой пути: всё, что можно удалить, если сборка их больше не выдаёт. */
+/**
+ * Сгенерированные сборкой пути: всё, что можно удалить, если сборка их больше не выдаёт
+ * (страницы s/** и ключ IndexNow s/<ключ>.txt). robots.txt сюда не входит: его мог написать автор.
+ */
 export function isGeneratedPath(path) {
-  return path.startsWith('s/') && path.endsWith('.html');
+  return path.startsWith('s/') && (path.endsWith('.html') || path.endsWith('.txt'));
 }

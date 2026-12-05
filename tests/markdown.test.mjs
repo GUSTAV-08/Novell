@@ -184,3 +184,23 @@ test('список в режиме статьи', () => {
   const html = renderBlocks(parseBlocks('- раз\n- *два*', { mode: 'article' }), { typography: false });
   assert.equal(html, '<ul class="md-list" data-i="0"><li>раз</li><li><em>два</em></li></ul>');
 });
+
+/* ---------- Спойлеры на статических страницах (s/**) ---------- */
+
+test('статика: любой спойлер — только плашка без текста (поисковики не покажут его в сниппете)', () => {
+  const html = renderInline('А ||sp:69|тайна|| и ||шутка||', { spoilers: 'static', spoilerLabel: () => 'Скрыто до Главы 69' });
+  assert.doesNotMatch(html, /тайна|шутка/);
+  assert.match(html, /<span class="sp-locked">Скрыто до Главы 69<\/span>/);
+  assert.match(html, /<span class="sp-locked">Спойлер<\/span>/);
+});
+
+test('статика: подпись плашки получает ссылку на главу и экранируется; без подписи — «Скрыто»', () => {
+  assert.match(renderInline('||sp:2/15|x||', { spoilers: 'static', spoilerLabel: (ref) => `<до ${ref}>` }), /<span class="sp-locked">&lt;до 2\/15&gt;<\/span>/);
+  assert.equal(renderInline('||sp:future|Бальмунг||', { spoilers: 'static' }), '<span class="sp-locked">Скрыто</span>');
+});
+
+test('статика: renderBlocks передаёт режим спойлеров во все блоки', () => {
+  const html = renderBlocks(parseBlocks('Меч ||sp:future|Бальмунг||.\n> Цитата ||sp:5|секира||.'), { spoilers: 'static', spoilerLabel: () => 'Скрыто' });
+  assert.doesNotMatch(html, /Бальмунг|секира/);
+  assert.equal(html.match(/sp-locked/g).length, 2);
+});

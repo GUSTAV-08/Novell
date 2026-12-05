@@ -4,26 +4,11 @@
  */
 import { getJSON } from './data.js';
 import { escapeHtml } from '../lib/markdown.js';
+import { IMAGE_ROOT, imageAttrs } from '../lib/images.js';
 
-export const IMAGE_ROOT = 'assets/img/';
+export { IMAGE_ROOT, imageAttrs };
+
 const LITE_MAX_WIDTH = 800;
-
-/** Чистая функция: атрибуты для <img> по id картинки. */
-export function imageAttrs(manifest, id, { maxWidth = Infinity } = {}) {
-  const entry = manifest?.[id];
-  if (!entry) return null;
-  const widths = entry.widths.filter((w, i) => i === 0 || w <= maxWidth);
-  // ?v=отпечаток: заменённая картинка с тем же id получает новый адрес (кэш браузера и офлайн-копия)
-  const url = (w) => `${IMAGE_ROOT}${id}-${w}.webp${entry.fp ? `?v=${entry.fp}` : ''}`;
-  return {
-    src: url(widths[0]),
-    srcset: widths.map((w) => `${url(w)} ${w}w`).join(', '),
-    width: entry.w,
-    height: entry.h,
-    color: entry.color,
-    lqip: entry.lqip,
-  };
-}
 
 let manifest = null;
 

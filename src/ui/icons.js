@@ -25,6 +25,7 @@ export const icons = {
   soundOff: icon('<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
   download: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'),
   comment: icon('<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/>'),
+  telegram: icon('<path d="M21.5 4 2.5 11.3l6.8 2.5 2.4 6.7 3.6-4.4 4.7 3.4z"/><path d="m9.3 13.8 12.2-9.8"/>'),
   rss: icon('<path d="M5 5a14 14 0 0 1 14 14"/><path d="M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.2" fill="currentColor"/>'),
   lock: icon('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   offline: icon('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'),

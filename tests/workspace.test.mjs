@@ -22,7 +22,7 @@ function walk(rel) {
 async function fakeRepo() {
   const blobs = new Map();
   const files = new Map();
-  for (const rel of ['content', 'data', 's', 'sitemap.xml', 'feed.xml'].flatMap(walk)) {
+  for (const rel of ['content', 'data', 's', 'sitemap.xml', 'feed.xml', 'index.html'].flatMap(walk)) {
     const bytes = new Uint8Array(fs.readFileSync(path.join(ROOT, rel)));
     const sha = await gitBlobSha(bytes);
     blobs.set(sha, bytes);
@@ -101,6 +101,23 @@ test('новая глава: один коммит с файлом главы, �
   assert.equal(book.volumes[0].chapters.at(-1).title, 'Новая глава');
   // рабочая копия обновилась: повторная публикация без правок ничего не меняет
   assert.equal((await publish(ws, repo, { message: 'ещё раз', apply: addChapter })).unchanged, true);
+});
+
+test('коды подтверждения из админки: в том же коммите — index.html с мета-тегом', async () => {
+  const repo = await fakeRepo();
+  const ws = await loadWorkspace(repo, { cache: memoryCache() });
+  assert.ok(!ws.files.has('index.html'), 'index.html — не текст content/');
+  const setCode = ({ files }) => {
+    const site = JSON.parse(files.get('content/site.json'));
+    site.seo = { ...site.seo, google: 'AbC_123-xyz' };
+    files.set('content/site.json', `${JSON.stringify(site, null, 2)}\n`);
+  };
+  const result = await publish(ws, repo, { message: 'Поисковики', apply: setCode }, { now: NOW });
+  assert.deepEqual(result.paths.sort(), ['content/site.json', 'data/build.json', 'data/site.json', 'index.html']);
+  assert.match(repo.read('index.html'), /<meta name="google-site-verification" content="AbC_123-xyz">/);
+  assert.equal(repo.read('index.html').replace(/\n *<meta name="google-site-verification"[^>]*>/, ''), fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), 'остальное в index.html не тронуто');
+  // рабочая копия знает новый index.html: повтор ничего не меняет
+  assert.equal((await publish(ws, repo, { message: 'ещё раз', apply: setCode }, { now: NOW })).unchanged, true);
 });
 
 test('удаление главы убирает и её страницу-превью', async () => {

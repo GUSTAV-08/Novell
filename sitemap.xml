@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://gustav-08.github.io/Novell/</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/read.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/0.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/1.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/2.html</loc></url>
@@ -74,10 +75,18 @@
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/70.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/71.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/read/1/72.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/characters.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/characters/draynord.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/characters/kaern.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/characters/shion.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/characters/elvira.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/geography.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/races.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/bestiary.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/myths.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/artifacts.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/codex/teachings.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/codex/geography/sever-zemli-vechnogo-snega.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/codex/geography/tsentralnye-zemli.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/codex/geography/yug-pustoshi-i-bolota.html</loc></url>
@@ -161,6 +170,7 @@
   <url><loc>https://gustav-08.github.io/Novell/s/codex/myths/predanie-shaman-i-draynord-o-vysshikh-drakonakh.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/codex/artifacts/foliant-shamana-aenn-taara.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/codex/teachings/nastavleniya-shamana.html</loc></url>
+  <url><loc>https://gustav-08.github.io/Novell/s/gallery.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/gallery/yggdrasil-sunset.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/gallery/draynord-concept.html</loc></url>
   <url><loc>https://gustav-08.github.io/Novell/s/gallery/draynord-concept-2.html</loc></url>

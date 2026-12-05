@@ -28,6 +28,15 @@ const ROUTES = [
   { name: 'bookmarks', title: 'Закладки', hash: '#/bookmarks' },
 ];
 
+/**
+ * Страницы для поисковиков (s/, без приложения) — как их видит новый читатель из поиска:
+ * без сохранённых настроек, иначе страница сразу переадресует в приложение.
+ */
+const STATIC_ROUTES = [
+  { name: 'static-chapter', title: 'Глава 1 (страница для поисковиков)', path: 's/read/1/1.html', static: true },
+  { name: 'static-codex', title: 'Кодекс (страница для поисковиков)', path: 's/codex.html', static: true },
+];
+
 /** Страницы для axe; статья Кодекса — первая из data/codex.json сайта (адреса статей меняются). */
 export function auditRoutes(codex) {
   const routes = [...ROUTES];
@@ -36,15 +45,19 @@ export function auditRoutes(codex) {
     const at = routes.findIndex((r) => r.name === 'codex') + 1;
     routes.splice(at, 0, { name: 'article', title: `Статья Кодекса «${article.title ?? article.id}»`, hash: `#/codex/${article.category}/${article.id}` });
   }
-  return routes;
+  return [...routes, ...STATIC_ROUTES];
 }
 
-/** Lighthouse — самые тяжёлые и самые посещаемые страницы, как телефон. */
+/** Адрес проверки: приложение — сайт + #/…, страница для поисковиков — сайт + s/….html. */
+export const routeUrl = (base, route) => `${base}${route.static ? route.path : route.hash}`;
+
+/** Lighthouse — самые тяжёлые и самые посещаемые страницы и вход из поиска, как телефон. */
 export const LIGHTHOUSE_PAGES = [
   { name: 'home', title: 'Главная', hash: '#/' },
   { name: 'chapter', title: 'Глава 1', hash: '#/read/1/1' },
   { name: 'codex', title: 'Кодекс', hash: '#/codex' },
   { name: 'map', title: 'Карта', hash: '#/map' },
+  STATIC_ROUTES[0],
 ];
 
 const BLOCKING = new Set(['serious', 'critical']);
@@ -87,7 +100,7 @@ const MODES = { standard: '«Стандарт»', lite: '«Лайт»' };
 const IMPACTS = ['critical', 'serious', 'moderate', 'minor'];
 const PLACES_SHOWN = 4;
 
-const where = (check) => `${check.route.title} — ${VIEWPORTS[check.viewport] ?? check.viewport}, ${MODES[check.mode] ?? check.mode}`;
+const where = (check) => `${check.route.title} — ${VIEWPORTS[check.viewport] ?? check.viewport}${check.mode ? `, ${MODES[check.mode] ?? check.mode}` : ''}`;
 const firstLine = (text) => String(text ?? '').split('\n')[0].trim();
 const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
 const rank = (impact) => (IMPACTS.includes(impact) ? IMPACTS.indexOf(impact) : IMPACTS.length);
@@ -109,9 +122,11 @@ export function formatSummary({ base, date = new Date(), axeVersion = '', checks
   const lines = [`# Аудит сайта — ${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`, '', `Сайт: ${base}`, ''];
 
   // Доступность: одна строка на правило, места — где оно нарушено
-  const pages = new Set(checks.map((c) => c.route.name)).size;
+  const pages = (list) => new Set(list.map((c) => c.route.name)).size;
+  const statics = pages(checks.filter((c) => c.route.static));
   lines.push(`## Доступность (axe-core${axeVersion ? ` ${axeVersion}` : ''})`, '');
-  lines.push(`Проверок: ${checks.length} — страниц ${pages} × телефон и компьютер × «Стандарт» и «Лайт».`, '');
+  lines.push(`Проверок: ${checks.length} — страниц ${pages(checks.filter((c) => !c.route.static))} × телефон и компьютер × «Стандарт» и «Лайт»`
+    + `${statics ? `, страниц для поисковиков ${statics} × телефон и компьютер` : ''}.`, '');
   const rules = new Map();
   for (const check of checks) {
     for (const violation of check.violations ?? []) {

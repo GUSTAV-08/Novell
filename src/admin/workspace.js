@@ -1,5 +1,6 @@
 /**
- * Рабочая копия репозитория в браузере автора: тексты content/**, манифест картинок и список файлов.
+ * Рабочая копия репозитория в браузере автора: тексты content/**, манифест картинок, index.html
+ * (в нём сборка обновляет мета-теги главной) и список файлов.
  * Публикация = изменить копию → пересобрать индексы (тем же сборщиком, что и npm run build) →
  * отправить ОДИН коммит только с реально изменившимися файлами.
  */
@@ -8,6 +9,7 @@ import { gitBlobSha } from './authoring.js';
 
 const TEXT_PATH = /^content\/.+\.(md|json)$/;
 export const MANIFEST_PATH = 'data/images.json';
+const INDEX_PATH = 'index.html';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -69,7 +71,7 @@ async function readText(client, cache, sha) {
 export async function loadWorkspace(client, { onProgress, cache = createBlobCache() } = {}) {
   const head = await client.head();
   const tree = await client.tree(head.tree);
-  const wanted = [...tree.entries()].filter(([path]) => TEXT_PATH.test(path) || path === MANIFEST_PATH);
+  const wanted = [...tree.entries()].filter(([path]) => TEXT_PATH.test(path) || path === MANIFEST_PATH || path === INDEX_PATH);
   const texts = new Map();
   let done = 0;
   await pool(wanted, 8, async ([path, entry]) => {
@@ -78,8 +80,10 @@ export async function loadWorkspace(client, { onProgress, cache = createBlobCach
     onProgress?.(done, wanted.length);
   });
   const manifest = texts.get(MANIFEST_PATH);
+  const indexHtml = texts.get(INDEX_PATH) ?? null;
   texts.delete(MANIFEST_PATH);
-  return { head, tree, files: texts, imageManifest: manifest ? JSON.parse(manifest) : { images: {} }, cache };
+  texts.delete(INDEX_PATH);
+  return { head, tree, files: texts, imageManifest: manifest ? JSON.parse(manifest) : { images: {} }, indexHtml, cache };
 }
 
 /** Индексы текущей копии — для списков в админке (drafts: true — вместе с черновиками и запланированными). */
@@ -117,6 +121,7 @@ export async function publish(ws, client, change, { onStatus, now } = {}) {
     const uploads = change.uploads ?? [];
     const build = buildIndexes(files, {
       imageManifest: manifest,
+      indexHtml: base.indexHtml ?? null,
       now: now ?? Date.now(),
       exists: (path) => base.tree.has(path) || uploads.some((u) => u.path === path),
     });
@@ -173,12 +178,13 @@ export async function publish(ws, client, change, { onStatus, now } = {}) {
     }
     if (ws.cache) {
       for (const entry of entries) {
-        if (entry.content !== undefined && (entry.path.startsWith('content/') || entry.path === MANIFEST_PATH)) {
+        if (entry.content !== undefined && (entry.path.startsWith('content/') || entry.path === MANIFEST_PATH || entry.path === INDEX_PATH)) {
           await ws.cache.put(shas.get(entry.path), entry.content);
         }
       }
     }
-    Object.assign(ws, { head: { commit: result.commit, tree: result.tree }, tree, files, imageManifest: manifest });
+    const indexHtml = build.files[INDEX_PATH] ?? base.indexHtml ?? null;
+    Object.assign(ws, { head: { commit: result.commit, tree: result.tree }, tree, files, imageManifest: manifest, indexHtml });
     return { ...result, warnings: build.warnings, changed: entries.length, paths: entries.map((e) => e.path) };
   }
 }

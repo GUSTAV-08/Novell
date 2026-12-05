@@ -91,3 +91,13 @@ test('следующая глава: когда и через сколько', (
   assert.equal(describeNext(next, Date.UTC(2026, 11, 11, 13, 5)).due, true);
   assert.equal(describeNext(null, now), null);
 });
+
+test('следующая глава в другом году — с годом, в том же — без', () => {
+  const next = { at: '2027-01-01T13:00:00Z' };
+  const late = describeNext(next, Date.parse('2026-12-30T10:00:00Z'), { timeZone: 'Asia/Yekaterinburg' });
+  assert.match(late.when, /2027/);
+  assert.match(late.when, /^пятница, 1 января 2027/);
+  assert.match(late.when, /18:00$/);
+  const same = describeNext(next, Date.parse('2027-01-01T05:00:00Z'), { timeZone: 'Asia/Yekaterinburg' });
+  assert.doesNotMatch(same.when, /2027/);
+});

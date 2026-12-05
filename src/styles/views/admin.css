@@ -815,7 +815,9 @@
 
 .adm-deploy,
 .adm-comments,
-.adm-stats {
+.adm-stats,
+.adm-seo,
+.adm-telegram {
   display: grid;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
@@ -823,14 +825,36 @@
 
 .adm-deploy h2,
 .adm-comments h2,
-.adm-stats h2 {
+.adm-stats h2,
+.adm-seo h2,
+.adm-telegram h2 {
   margin: 0;
   font-size: var(--fs-h3);
 }
 
 .adm-stats p,
-.adm-deploy p {
+.adm-deploy p,
+.adm-seo p,
+.adm-telegram p {
   margin: 0;
+}
+
+/* «Telegram»: шаги настройки бота */
+.adm-telegram h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-lead);
+}
+
+.adm-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* Длинные адреса (sitemap, префикс сайта) переносятся на телефоне */
+.adm-break {
+  overflow-wrap: anywhere;
 }
 
 .adm-deploy [data-kind="branch"],

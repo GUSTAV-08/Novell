@@ -88,7 +88,8 @@ export function formatPublishDate(value, now = Date.now(), { timeZone } = {}) {
   return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }), timeZone: zone });
 }
 
-function plural(n, [one, few, many]) {
+/** Русское число: plural(3, ['глава', 'главы', 'глав']) → «главы». */
+export function plural(n, [one, few, many]) {
   const mod10 = n % 10;
   const mod100 = n % 100;
   if (mod10 === 1 && mod100 !== 11) return one;
@@ -113,7 +114,10 @@ function inTime(minutes) {
 export function describeNext(next, now = Date.now(), { timeZone } = {}) {
   const at = Date.parse(next?.at ?? '');
   if (!Number.isFinite(at)) return null;
-  const day = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(at);
+  // Год — только если глава выйдет в другом году (по часам читателя): «пятница, 1 января 2027 г., 18:00»
+  const year = (time) => new Intl.DateTimeFormat('ru-RU', { year: 'numeric', timeZone }).format(time);
+  const withYear = year(at) === year(now) ? {} : { year: 'numeric' };
+  const day = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', ...withYear, timeZone }).format(at);
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone }).format(at);
   const due = at <= now;
   return { when: `${day}, ${time}`, relative: due ? '' : inTime(Math.ceil((at - now) / 60000)), due };

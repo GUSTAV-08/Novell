@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
  * Автосборка на GitHub Actions (workflow «Сайт», .github/workflows/site.yml):
- * арты → сборка на текущий момент (главы по расписанию) → коммит от github-actions[bot] → решение о выкладке.
+ * арты → сборка на текущий момент (главы по расписанию) → какие главы объявить (data/announced.json)
+ * → коммит от github-actions[bot] → решение о выкладке.
  *
  *   node tools/autobuild.mjs            — в Actions (переменные EVENT_NAME, GITHUB_REPOSITORY, GH_TOKEN)
  *   node tools/autobuild.mjs --dry-run  — пробный прогон: собирает в рабочей папке, как npm run build,
  *                                         но не обрабатывает арты, ничего не коммитит, не отправляет
  *                                         и не обращается к GitHub API
  *
- * Пишет deploy=true|false и sha=<коммит> в $GITHUB_OUTPUT, отчёт по-русски — в $GITHUB_STEP_SUMMARY.
+ * Пишет deploy=true|false, sha=<коммит> и announce=<JSON для tools/announce.mjs или пусто> в $GITHUB_OUTPUT,
+ * отчёт по-русски — в $GITHUB_STEP_SUMMARY.
  * Бот коммитит только сгенерированные файлы (GENERATED_PATHS), никогда content/.
  */
 import fs from 'node:fs';
@@ -19,6 +21,7 @@ import { buildAll, resolveNow } from './build.mjs';
 import {
   GENERATED_PATHS, commitMessage, deployDecision, shouldFail, processedImages, runAttempts,
 } from './lib/ci.mjs';
+import { ANNOUNCED_PATH, announcePlan } from './lib/announce.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DRY = process.argv.includes('--dry-run');
@@ -88,7 +91,29 @@ function processArt() {
   }
 }
 
-/** Одна попытка: арты, сборка, коммит и push. */
+// Источник Pages узнаём до сборки: пока сайт выкладывается из ветки, job выкладки (и анонсы после неё)
+// не запускается — тогда и состояние анонсов не трогаем, иначе главы отметятся объявленными впустую
+const buildType = DRY || !REPO ? null : gh(['api', `repos/${REPO}/pages`, '--jq', '.build_type']) || null;
+const TRACK_ANNOUNCED = buildType === null || buildType === 'workflow';
+const ANNOUNCED_COMMENT = 'Главы, о которых уже объявлено (Telegram, IndexNow). Пишет автосборка — вручную не правьте; '
+  + 'если удалить файл, следующий запуск только запомнит вышедшие главы, без анонсов.';
+
+const chapterNames = (book, keys) => {
+  const names = new Map((book?.volumes ?? []).flatMap((v) => v.chapters.map((c) => [`${v.number}/${c.id}`, c.title ? `${c.label}. ${c.title}` : c.label])));
+  return keys.map((key) => names.get(key) ?? key).join('; ');
+};
+
+/** Строка отчёта об анонсах этой сборки. */
+function reportAnnounce(plan, book) {
+  if (!TRACK_ANNOUNCED) {
+    if (plan.initial || plan.fresh.length) say('- Анонсы: отложены — сайт выкладывается из ветки; новые главы объявятся после переключения выкладки на GitHub Actions.');
+    return;
+  }
+  if (plan.initial) say(`- Анонсы: первый запуск — запоминаю вышедшие главы (${plan.state.chapters.length}); в Telegram ничего не уходит, поисковикам — все страницы.`);
+  else if (plan.fresh.length) say(`- Анонсы: ${DRY ? 'пробный запуск — был бы анонс: ' : ''}${chapterNames(book, plan.fresh)}${DRY ? '.' : ' — после выкладки (Telegram, IndexNow).'}`);
+}
+
+/** Одна попытка: арты, сборка, состояние анонсов, коммит и push. */
 async function attempt() {
   processArt();
   let now;
@@ -108,19 +133,29 @@ async function attempt() {
     say('\n</details>\n');
   }
 
-  const changed = changedGenerated();
+  const book = result.outputs['book.json'];
+  const plan = announcePlan(book, onDisk(ANNOUNCED_PATH));
+  reportAnnounce(plan, book);
+  const track = TRACK_ANNOUNCED && plan.changed;
+  if (track && !DRY) fs.writeFileSync(path.join(ROOT, ANNOUNCED_PATH), `${JSON.stringify({ $comment: ANNOUNCED_COMMENT, ...plan.state }, null, 2)}\n`);
+
+  const written = changedGenerated();
+  // В пробном запуске файл анонсов не пишется, но в настоящем он попал бы в коммит
+  const changed = DRY && track && !written.includes(ANNOUNCED_PATH) ? [...written, ANNOUNCED_PATH] : written;
   if (!changed.length) {
     say('- Коммит: не нужен — изменений нет.');
-    return { committed: false };
+    return { committed: false, plan };
   }
   const message = commitMessage({
     beforeBook: committed('data/book.json'),
-    afterBook: result.outputs['book.json'],
+    afterBook: book,
     images: processedImages(committed('data/images.json')?.images, onDisk('data/images.json')?.images),
+    announced: TRACK_ANNOUNCED ? plan.fresh : [],
+    initialAnnounced: TRACK_ANNOUNCED && plan.initial ? plan.state.chapters.length : 0,
   });
   if (DRY) {
     say(`- Коммит: пробный запуск — был бы «${message}» (файлов: ${changed.length}).`);
-    return { committed: false };
+    return { committed: false, plan };
   }
   git(['add', '-A', '--', ...changed]);
   git([...BOT, 'commit', '-q', '-m', message]);
@@ -130,7 +165,7 @@ async function attempt() {
     return { pushFailed: true, detail: raced ? 'в main появились новые коммиты' : push.stderr.trim().split('\n').pop() };
   }
   say(`- Коммит: «${message}» (файлов: ${changed.length}).`);
-  return { committed: true };
+  return { committed: true, plan };
 }
 
 function writeOutputs(values) {
@@ -155,7 +190,6 @@ const failure = outcome.error ?? (outcome.pushFailed ? `Не удалось от
 const head = git(['rev-parse', 'HEAD']);
 let decision = { deploy: false, note: '' };
 if (!failure) {
-  const buildType = DRY || !REPO ? null : gh(['api', `repos/${REPO}/pages`, '--jq', '.build_type']) || null;
   const count = DRY || !REPO ? null : gh(['api', `repos/${REPO}/deployments?environment=github-pages&sha=${head}&per_page=1`, '--jq', 'length']);
   decision = deployDecision({ event: EVENT, committed: outcome.committed === true, buildType, headDeployed: count === null ? null : Number(count) > 0 });
   if (DRY) say('- Выкладка: в пробном запуске не решается (нужны запросы к GitHub API).');
@@ -169,6 +203,11 @@ if (!failure) {
   }
 }
 
-writeOutputs({ deploy: String(!DRY && !failure && decision.deploy), sha: head });
+// Анонсы — только если сайт выкладывается: job выкладки отправит их после выкладки
+const plan = outcome.plan;
+const announce = !DRY && !failure && decision.deploy && TRACK_ANNOUNCED && plan && (plan.initial || plan.fresh.length)
+  ? JSON.stringify({ initial: plan.initial, chapters: plan.fresh })
+  : '';
+writeOutputs({ deploy: String(!DRY && !failure && decision.deploy), sha: head, announce });
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
 if (failure && shouldFail({ event: EVENT })) process.exitCode = 1;

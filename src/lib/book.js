@@ -4,6 +4,18 @@
  */
 import { parseBlocks } from './markdown.js';
 import { parseFrontMatter } from './frontmatter.js';
+import { plural } from './news.js';
+
+/** Скорость чтения для оценок «N минут чтения». */
+export const WORDS_PER_MINUTE = 170;
+
+/** «1 минута чтения» … «89 минут чтения», дальше — часы: «2 часа чтения». Непустой текст — не меньше минуты. */
+export function readingTimeText(words) {
+  const minutes = words > 0 ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0;
+  if (minutes < 90) return `${minutes} ${plural(minutes, ['минута', 'минуты', 'минут'])} чтения`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} ${plural(hours, ['час', 'часа', 'часов'])} чтения`;
+}
 
 /**
  * Файл главы → блоки текста для читалки и книг EPUB/FB2. Шапка «---» с датой выхода и прочим

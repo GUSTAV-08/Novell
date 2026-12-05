@@ -241,3 +241,50 @@ test('неверный код GoatCounter в site.json — предупрежд�
     assert.deepEqual(r.outputs['site.json'].analytics, { goatcounter: ok });
   }
 });
+
+test('кривой JSON — ошибка с файлом и полем, а не исключение', () => {
+  const hero = (extra) => JSON.stringify({ id: 'hero', name: 'Герой', ...extra });
+  const cases = [
+    ['content/gallery/gallery.json', '{"items":[null]}'],
+    ['content/gallery/gallery.json', '{"items":"x"}'],
+    ['content/gallery/gallery.json', '[]'],
+    ['content/characters/hero.json', hero({ relations: 'elvira' })],
+    ['content/characters/hero.json', hero({ name: 5 })],
+    ['content/characters/hero.json', hero({ relations: [null] })],
+    ['content/characters/hero.json', hero({ aliases: 5 })],
+    ['content/characters/hero.json', hero({ trivia: {} })],
+    ['content/characters/hero.json', hero({ stats: [] })],
+    ['content/characters/hero.json', hero({ power: 'max' })],
+    ['content/characters/hero.json', hero({ sheets: [7] })],
+    ['content/codex/categories.json', '{"categories":[null]}'],
+    ['content/codex/categories.json', '{"categories":{}}'],
+    ['content/map/map.json', '{"layers":[5]}'],
+    ['content/map/map.json', '{"layers":"base"}'],
+  ];
+  for (const [file, text] of cases) {
+    let r;
+    assert.doesNotThrow(() => { r = buildIndexes(fixture({ [file]: text }), { imageManifest: IMAGES }); }, `${file}: ${text}`);
+    assert.ok(r.errors.some((e) => e.includes(file)), `${file}: ${text} → ${JSON.stringify(r.errors)}`);
+  }
+});
+
+test('кривой элемент списка пропускается, остальные собираются', () => {
+  const gallery = JSON.stringify({ items: [null, { id: 'art', title: 'Арт', image: 'scenes/art' }] });
+  const r = buildIndexes(fixture({ 'content/gallery/gallery.json': gallery }), { imageManifest: IMAGES });
+  assert.ok(r.errors.some((e) => e.includes('content/gallery/gallery.json') && e.includes('элемент 1')), JSON.stringify(r.errors));
+  assert.deepEqual(r.outputs['gallery.json'].items.map((i) => i.id), ['art']);
+});
+
+test('поиск не находит слова из спойлеров (Кодекс и анкеты)', () => {
+  const r = buildIndexes(fixture({
+    'content/codex/myths/dragon.md': '---\ntitle: Дракон\n---\nТайна ||sp:5|Гномья секира|| хранится.\n',
+    'content/characters/friend.json': JSON.stringify({ id: 'friend', name: 'Друг', teaser: 'Тайный ||предатель|| ордена.' }),
+  }), { imageManifest: IMAGES });
+  const docs = r.outputs['search.json'].docs;
+  const article = docs.find((d) => d.type === 'codex' && d.id === 'dragon');
+  assert.match(article.text, /тайна/);
+  assert.doesNotMatch(article.text, /гномья|секира/);
+  const friend = docs.find((d) => d.type === 'character' && d.id === 'friend');
+  assert.match(friend.text, /тайный/);
+  assert.doesNotMatch(friend.text, /предатель/);
+});

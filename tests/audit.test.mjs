@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseAuditArgs, auditRoutes, LIGHTHOUSE_PAGES, auditExitCode, lighthouseRow, formatSummary,
+  parseAuditArgs, auditRoutes, routeUrl, LIGHTHOUSE_PAGES, auditExitCode, lighthouseRow, formatSummary,
 } from '../tools/lib/audit.mjs';
 
 /* ---------- аргументы ---------- */
@@ -20,7 +20,7 @@ test('аргументы: без --base или с адресом не http(s) �
 
 test('страницы аудита: десять разделов сайта, статья Кодекса — первая из codex.json', () => {
   const routes = auditRoutes({ articles: [{ category: 'myths', id: 'drevniy-bog-pustoshi', title: 'Древний бог пустоши' }] });
-  assert.deepEqual(routes.map((r) => r.hash), [
+  assert.deepEqual(routes.filter((r) => !r.static).map((r) => r.hash), [
     '#/', '#/read', '#/read/1/1', '#/characters/draynord', '#/codex', '#/codex/myths/drevniy-bog-pustoshi',
     '#/map', '#/gallery', '#/settings', '#/bookmarks',
   ]);
@@ -29,12 +29,26 @@ test('страницы аудита: десять разделов сайта, �
 });
 
 test('страницы аудита: статей в Кодексе нет — без статьи, остальное на месте', () => {
-  assert.equal(auditRoutes({ articles: [] }).length, 9);
-  assert.equal(auditRoutes(null).length, 9);
+  assert.equal(auditRoutes({ articles: [] }).filter((r) => !r.static).length, 9);
+  assert.equal(auditRoutes(null).filter((r) => !r.static).length, 9);
 });
 
-test('Lighthouse — главная, глава, Кодекс и карта', () => {
-  assert.deepEqual(LIGHTHOUSE_PAGES.map((p) => p.hash), ['#/', '#/read/1/1', '#/codex', '#/map']);
+test('страницы аудита: в конце — глава и Кодекс для поисковиков (s/), как их видит новый читатель', () => {
+  const routes = auditRoutes(null);
+  const statics = routes.filter((r) => r.static);
+  assert.deepEqual(statics.map((r) => r.path), ['s/read/1/1.html', 's/codex.html']);
+  assert.deepEqual(routes.slice(-2), statics, 'после страниц приложения');
+  assert.equal(new Set(routes.map((r) => r.name)).size, routes.length);
+});
+
+test('адрес проверки: приложение — сайт + #/…, страница для поисковиков — сайт + s/….html', () => {
+  const base = 'https://gustav-08.github.io/Novell/';
+  assert.equal(routeUrl(base, { hash: '#/read/1/1' }), 'https://gustav-08.github.io/Novell/#/read/1/1');
+  assert.equal(routeUrl(base, { path: 's/read/1/1.html', static: true }), 'https://gustav-08.github.io/Novell/s/read/1/1.html');
+});
+
+test('Lighthouse — главная, глава, Кодекс, карта и глава для поисковиков', () => {
+  assert.deepEqual(LIGHTHOUSE_PAGES.map((p) => routeUrl('', p)), ['#/', '#/read/1/1', '#/codex', '#/map', 's/read/1/1.html']);
 });
 
 /* ---------- код выхода ---------- */
@@ -130,4 +144,16 @@ test('сводка: ни одна страница не открылась — �
 test('сводка: часть страниц не открылась — их число рядом с итогом', () => {
   const md = formatSummary({ base: BASE, date: DATE, checks: [check([]), check([], { error: 'Timeout' })], lighthouse: [] });
   assert.match(md, /✅ Серьёзных нарушений доступности нет \(serious\/critical\)\. Не открылись: 1 — см\. «Ошибки страниц»\./);
+});
+
+test('сводка: страницы для поисковиков — без режима «Стандарт»/«Лайт», отдельно в числе проверок', () => {
+  const staticCheck = { ...check(['moderate']), route: { name: 'static-chapter', title: 'Глава 1 (страница для поисковиков)', static: true }, mode: null };
+  const md = formatSummary({ base: BASE, date: DATE, checks: [check([]), { ...check([]), viewport: 'desktop' }, staticCheck], lighthouse: [] });
+  assert.match(md, /\| Глава 1 \(страница для поисковиков\) — телефон \|/);
+  assert.match(md, /Проверок: 3 — страниц 1 × телефон и компьютер × «Стандарт» и «Лайт», страниц для поисковиков 1 × телефон и компьютер\./);
+});
+
+test('сводка: без страниц для поисковиков — строка о проверках прежняя', () => {
+  const md = formatSummary({ base: BASE, date: DATE, checks: [check([])], lighthouse: [] });
+  assert.match(md, /Проверок: 1 — страниц 1 × телефон и компьютер × «Стандарт» и «Лайт»\.\n/);
 });

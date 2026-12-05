@@ -4,8 +4,9 @@
  *
  *   node tools/audit.mjs --base https://gustav-08.github.io/Novell/ [--out audit-report]
  *
- * Доступность: axe-core на 10 разделах сайта × телефон и компьютер × «Стандарт» и «Лайт».
- * Скорость: Lighthouse на главной, главе, Кодексе и карте (как телефон).
+ * Доступность: axe-core на 10 разделах сайта × телефон и компьютер × «Стандарт» и «Лайт»
+ * и на двух страницах для поисковиков (s/) × телефон и компьютер — как у нового читателя из поиска.
+ * Скорость: Lighthouse на главной, главе, Кодексе, карте и главе для поисковиков (как телефон).
  * В папке отчётов: summary.md (она же — на странице запуска в Actions), axe.json, lighthouse/<страница>.json и .html.
  * Код выхода 1 — только при нарушениях доступности уровня serious/critical.
  *
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { parseAuditArgs, auditRoutes, LIGHTHOUSE_PAGES, auditExitCode, lighthouseRow, formatSummary } from './lib/audit.mjs';
+import { parseAuditArgs, auditRoutes, routeUrl, LIGHTHOUSE_PAGES, auditExitCode, lighthouseRow, formatSummary } from './lib/audit.mjs';
 
 const require = createRequire(import.meta.url);
 const INSTALL = 'npm install --no-save playwright axe-core lighthouse && npx playwright install chromium';
@@ -46,12 +47,17 @@ const playwrightProxy = proxyServer ? { proxy: { server: proxyServer, bypass: 'l
 
 /**
  * Страница открыта с нуля (новая вкладка: смена только #/… не перезагружает приложение) и отрисована —
- * роутер вешает на <main id="view"> класс is-entering после показа страницы.
+ * роутер вешает на <main id="view"> класс is-entering после показа страницы. Страница для поисковиков
+ * (s/) — без приложения: готова после load и шрифтов, и не должна переадресовать в приложение.
  */
-async function openRoute(page, url) {
+async function openRoute(page, route, url) {
   const response = await page.goto(url, { waitUntil: 'load', timeout: RENDER_TIMEOUT });
   if (response && !response.ok()) throw new Error(`сайт ответил HTTP ${response.status()}`);
-  await page.waitForSelector('#view.is-entering', { timeout: RENDER_TIMEOUT });
+  if (route.static) {
+    if (new URL(page.url()).pathname !== new URL(url).pathname) throw new Error(`переадресовала на ${page.url()} — новый читатель должен видеть саму страницу`);
+  } else {
+    await page.waitForSelector('#view.is-entering', { timeout: RENDER_TIMEOUT });
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {}); // картинки и комментарии — по возможности
   // Анимации с концом (появление страницы, проявление картинок) — доиграть: иначе axe мерит контраст
@@ -66,6 +72,26 @@ const shortNodes = (nodes) => nodes.slice(0, 10).map((node) => ({ target: node.t
 async function runAxe({ chromium, axeSource, base }) {
   const browser = await chromium.launch(playwrightProxy);
   const checks = [];
+  /** Проверить страницы в одном контексте браузера (mode — режим приложения, у страниц s/ — null). */
+  const audit = async (context, list, viewport, mode) => {
+    for (const route of list) {
+      const check = { route, viewport, mode, url: routeUrl(base, route), violations: [], pageErrors: [] };
+      const page = await context.newPage();
+      page.on('pageerror', (error) => check.pageErrors.push(error.message));
+      try {
+        await openRoute(page, route, check.url);
+        await page.evaluate(axeSource);
+        const result = await page.evaluate((options) => window.axe.run(document, options), AXE_OPTIONS);
+        check.violations = result.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: shortNodes(v.nodes) }));
+      } catch (error) {
+        check.error = error.message;
+      }
+      await page.close();
+      const found = check.violations.map((v) => `${v.id} (${v.impact})`).join(', ');
+      console.log(`${check.error ? '!' : found ? '×' : '✓'} ${route.title} — ${viewport}${mode ? `, ${mode}` : ''}${found ? `: ${found}` : ''}${check.error ? `: ${check.error.split('\n')[0]}` : ''}`);
+      checks.push(check);
+    }
+  };
   try {
     // Статья Кодекса для проверки — первая из данных сайта (не открылся — страницы ниже запишут это сами)
     const probe = await browser.newPage();
@@ -74,6 +100,8 @@ async function runAxe({ chromium, axeSource, base }) {
       .catch(() => null);
     await probe.close();
     const routes = auditRoutes(codex);
+    const appRoutes = routes.filter((route) => !route.static);
+    const staticRoutes = routes.filter((route) => route.static);
 
     for (const viewport of Object.keys(DEVICES)) {
       for (const mode of ['standard', 'lite']) {
@@ -82,25 +110,13 @@ async function runAxe({ chromium, axeSource, base }) {
         await context.addInitScript((value) => {
           try { localStorage.setItem('freydr:v2', JSON.stringify({ mode: value, analytics: false })); } catch { /* без хранилища — режим по устройству */ }
         }, mode);
-        for (const route of routes) {
-          const check = { route, viewport, mode, url: `${base}${route.hash}`, violations: [], pageErrors: [] };
-          const page = await context.newPage();
-          page.on('pageerror', (error) => check.pageErrors.push(error.message));
-          try {
-            await openRoute(page, check.url);
-            await page.evaluate(axeSource);
-            const result = await page.evaluate((options) => window.axe.run(document, options), AXE_OPTIONS);
-            check.violations = result.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: shortNodes(v.nodes) }));
-          } catch (error) {
-            check.error = error.message;
-          }
-          await page.close();
-          const found = check.violations.map((v) => `${v.id} (${v.impact})`).join(', ');
-          console.log(`${check.error ? '!' : found ? '×' : '✓'} ${route.title} — ${viewport}, ${mode}${found ? `: ${found}` : ''}${check.error ? `: ${check.error.split('\n')[0]}` : ''}`);
-          checks.push(check);
-        }
+        await audit(context, appRoutes, viewport, mode);
         await context.close();
       }
+      // Страницы для поисковиков — в чистом браузере: с сохранёнными настройками они переадресуют в приложение
+      const context = await browser.newContext({ ...DEVICES[viewport], locale: 'ru-RU', serviceWorkers: 'block' });
+      await audit(context, staticRoutes, viewport, null);
+      await context.close();
     }
   } finally {
     await browser.close();
@@ -120,7 +136,7 @@ async function runLighthouse({ chromium, base, out }) {
       chromeFlags: ['--headless=new', '--no-sandbox', ...(proxyServer ? [`--proxy-server=${proxyServer}`] : [])],
     });
     try {
-      const run = await lighthouse(`${base}${page.hash}`, {
+      const run = await lighthouse(routeUrl(base, page), {
         port: chrome.port,
         output: ['json', 'html'],
         logLevel: 'error',
